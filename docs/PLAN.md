@@ -30,7 +30,7 @@ Feature list and status: [FEATURES.md](FEATURES.md).
    Ratings and edited in a dialog. Exports and prints at the right size.
 4. **Ratings in the format panel** — done: a Ratings tab next to Style/Text/Arrange.
 
-## Phase 2 — ECD projects (mostly done; leftovers below)
+## Phase 2 — ECD projects (done)
 
 1. **Multi-sheet projects** — done: sheet tabs, sheet numbers in the title block, BOM and tags across sheets, PDF of all
    sheets, draw.io multi-page files open and save. Contents sheet done (File → Contents sheet).
@@ -39,7 +39,8 @@ Feature list and status: [FEATURES.md](FEATURES.md).
 3. **Wire and potential numbers** — done: nets traced through named terminals, terminal blocks and junctions; potentials
    from supply terminals; sheet.n numbers kept once given; shorts between potentials reported. The same net tracing will
    drive the simulator.
-4. **Reports** — terminal plan and legend sheet done. A cable list is still to do (needs cables as objects).
+4. **Reports** — terminal plan, cable list (cables as symbols with type, cores, length, from/to; the wires drawn through
+   a cable are found automatically) and legend sheet done.
 
 ## Phase 3 — circuit simulator (done)
 
@@ -72,7 +73,6 @@ What was planned:
 
 ## Next
 
-- **Phase 2 leftover:** cable list (needs cables as objects).
 - **Simulator extras:** on-delay/off-delay timer symbols, PLC I/O as inputs and outputs that can be forced by hand.
 
 ## Ongoing

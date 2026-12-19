@@ -20,10 +20,10 @@ To host it for the team, copy the folder to any static web host or internal web 
 
 - **Electrical symbols:** 527 IEC/ANSI symbols in 24 libraries, plus parametric switching devices (breakers,
   fuses, disconnectors, isolators, contacts, selector switches, timers). The shape search finds them too.
-- **Control panel (IEC):** 46 of our own IEC 60617-style symbols for panel schematics: AC/DC sources and the `~`/`=`
+- **Control panel (IEC):** 47 of our own IEC 60617-style symbols for panel schematics: AC/DC sources and the `~`/`=`
   marks, 3PH/1PH supply feeds and main supply terminals (L1 L2 L3 N PE, 24 V DC), contactors, MCCB/MCB, motor protection
   breakers, overload relays, switch disconnector with fuses, NO/NC/changeover contacts, pushbuttons, E-stop, coils,
-  lamps, heater, 3~ motor, terminals, off-sheet connector, VFD, AC/DC power supply, SSR, phase monitoring relay, SPD, PLC CPU and I/O modules,
+  lamps, heater, 3~ motor, terminals, cable, off-sheet connector, VFD, AC/DC power supply, SSR, phase monitoring relay, SPD, PLC CPU and I/O modules,
   Ethernet switch. Every terminal is a connection point named like the device terminal (A1, 13, L1, U1 ...).
 - **Ratings:** select a symbol and open the Ratings tab of the right-hand panel (or right-click → Ratings…) to set its tag, description, voltage, frequency, phases, current,
   power, setting, coil voltage, breaking capacity, manufacturer and part number. The filled-in ratings show next to the
@@ -55,6 +55,9 @@ To host it for the team, copy the folder to any static web host or internal web 
   numbers, potentials and the simulator treat them as one wire.
 - **Contents sheet:** File → Contents sheet adds a first sheet with a table of all sheets (number, name, drawing title
   and number, revision, date from each title block). Run it again after adding sheets to update the table.
+- **Cable list:** draw a Cable (Control panel (IEC)) across the wires it carries and fill in its type, cores ×
+  cross-section, voltage, length, from and to in Ratings (a cable shows those fields instead of device ratings).
+  File → Cable list… lists every cable with the wire numbers drawn through it, with Excel, CSV, copy and insert-table.
 - **Terminal plan:** File → Terminal plan… lists every terminal (strip, terminal, wire numbers, what it connects to,
   sheet), with the same Excel, CSV, copy and insert-table choices as the bill of materials.
 - **Legend sheet:** File → Legend sheet adds a sheet named Legend that shows every kind of electrical symbol used, drawn,

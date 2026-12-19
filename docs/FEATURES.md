@@ -8,7 +8,7 @@ Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
 | --- | --- |
 | Diagram editor | Shapes, connectors, text, layers, grid, zoom, undo/redo, copy/paste, align, group, find shapes. |
 | Electrical symbol libraries | 527 IEC/ANSI symbols in 24 libraries, plus 18 parametric switching devices. |
-| Control panel (IEC) symbols | 46 of our own: AC/DC sources and `~`/`=` marks, 3PH/1PH supplies, main supply terminals (L1 L2 L3 N PE, 24 V DC), contactors, MCCB/MCB, motor protection breakers, overload relays, switch disconnector with fuses, NO/NC/changeover contacts, pushbuttons, E-stop, selector switch, coils, lamps, heater, 3~ motor, terminals, terminal strip, off-sheet connector, VFD, AC/DC power supply, SSR, phase monitoring relay, SPD, PLC CPU, DI/DO/AI/AO modules, Ethernet switch. Terminals are named connection points (A1, 13, L1, U1 …). |
+| Control panel (IEC) symbols | 47 of our own: AC/DC sources and `~`/`=` marks, 3PH/1PH supplies, main supply terminals (L1 L2 L3 N PE, 24 V DC), contactors, MCCB/MCB, motor protection breakers, overload relays, switch disconnector with fuses, NO/NC/changeover contacts, pushbuttons, E-stop, selector switch, coils, lamps, heater, 3~ motor, terminals, terminal strip, cable, off-sheet connector, VFD, AC/DC power supply, SSR, phase monitoring relay, SPD, PLC CPU, DI/DO/AI/AO modules, Ethernet switch. Terminals are named connection points (A1, 13, L1, U1 …). |
 | Ratings | Ratings tab in the right-hand panel, or right-click → Ratings…: tag, description, voltage, frequency, phases, current, power, setting, coil voltage, breaking capacity, manufacturer, part number. Shown next to the symbol, saved in the diagram. |
 | Bill of materials | File → Bill of materials…: tags, description, symbol, ratings, manufacturer, part number, quantity. Groups identical parts. Export Excel (.xlsx) or CSV, copy, insert as a table on the drawing, click a row to find its parts. Symbols can be left out in Ratings. |
 | Automatic tags | New, pasted or duplicated symbols get the next free tag (-K2, -X1:3 …). Contacts keep their device's tag and follow it when copied with it. Extras → Renumber tags (column by column, one undo step). Can be turned off in Extras. |
@@ -18,6 +18,7 @@ Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
 | Wire and potential numbers | Extras → Number wires: nets traced through terminals and junctions; supply potentials (L1 … PE, +24V, 0V) named, other nets numbered sheet.n. Stored, so existing numbers stay; Renumber all wires starts over. Shorts between potentials reported. |
 | Off-sheet connectors | Control panel (IEC) → Off-sheet connector. Connectors with the same name are one wire: each shows where the others are (→ 2/3A); wire numbers, potentials and the simulator carry across sheets. Not in the BOM, no automatic tag. |
 | Contents sheet | File → Contents sheet: a first sheet with a table of every sheet (number, name, drawing title and number, revision, date from the title block). Run again to update it. |
+| Cable list | Control panel (IEC) → Cable, drawn across the wires it carries. Ratings for a cable: type, cores × cross-section, voltage, length, from, to. File → Cable list…: one row per cable with the wire numbers drawn through it; Excel, CSV, copy, insert table. |
 | Terminal plan | File → Terminal plan…: strip, terminal, wire numbers, connected to, sheet. Excel, CSV, copy, insert table. |
 | Legend sheet | File → Legend sheet: a new sheet with every kind of symbol used, drawn, with its name. |
 | Circuit simulator | Extras → Simulate…: a checklist of what can be simulated, then click pushbuttons (held while the mouse is down), E-stops, switches, breakers, fuses and overloads. Coils pull in, contacts change over, motors run, lamps light; live wires turn red, return wires blue, closed contacts green. Reports shorts and circuits that never settle. Symbols it can't simulate are faded. Runs in the browser and never changes the diagram. |
@@ -34,7 +35,6 @@ Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
 
 | Feature | Phase | What it does |
 | --- | --- | --- |
-| Cable list | 2 | Cables as objects (tag, type, cores) and a cable list report. |
 | Timers in the simulator | 3 | On-delay and off-delay timer symbols that the simulator runs. |
 | Symbols from our ECDs | ongoing | Compare our drawings' symbols (e.g. LCP-EX-0101) with the library and add what is missing. Needs the PDF uploaded to this session. |
 | Edit connection points | later | Add, move or delete a symbol's connection points. |

@@ -341,6 +341,10 @@ for i in range(6):
     s.con('%d in' % (i + 1), x, 0); s.con('%d out' % (i + 1), x, 30)
 s.path([(0, 6), (0, 24)], [(95, 6), (95, 24)])
 
+# Cable: drawn across the wires it carries (the cable list finds them). No connection points.
+s = add(Shape('Cable', 80, 16))
+s.fg.append('<ellipse x="1" y="1" w="78" h="14"/><stroke/>')
+
 # Off-sheet connector (interruption point): the wire continues at the connector with the same name on another sheet.
 s = add(Shape('Off Sheet Connector', 24, 30))
 s.path([(12, 0), (12, 10)])

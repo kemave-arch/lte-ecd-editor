@@ -28,6 +28,7 @@
 		'lteRatings=Ratings',
 		'lteBom=Bill of materials',
 		'lteTerminalPlan=Terminal plan',
+		'lteCableList=Cable list',
 		'lteLegend=Legend sheet',
 		'lteAutoTags=Automatic tags',
 		'lteSheet=Sheet frame and title block',
@@ -244,7 +245,7 @@
 		this.put('file', new Menu(mxUtils.bind(this, function (menu, parent)
 		{
 			this.addMenuItems(menu, ['new', 'open', 'lteOpenFile', '-', 'save', 'saveAs', '-', 'import', 'export',
-				'-', 'lteBom', 'lteTerminalPlan', 'lteLegend', 'lteContents', '-', 'lteBackup', 'lteRestore', '-', 'pageSetup', 'print'], parent);
+				'-', 'lteBom', 'lteTerminalPlan', 'lteCableList', 'lteLegend', 'lteContents', '-', 'lteBackup', 'lteRestore', '-', 'pageSetup', 'print'], parent);
 		})));
 
 		this.put('extras', new Menu(mxUtils.bind(this, function (menu, parent)
@@ -1097,7 +1098,124 @@
 			'No terminals yet. Terminals, terminal strips and supply terminals from Control panel (IEC) are listed here, with their wires and what they connect to. Run Extras → Number wires first to see wire numbers.');
 	}
 
-	/** A new sheet named "Legend" with every kind of symbol used in the diagram, drawn, with its name. */
+	// ------------------------------------------------------------------ cable list
+
+	var CABLE_COLUMNS = [
+		['tag', 'Cable', 60], ['cableType', 'Type', 90], ['cores', 'Cores', 60], ['voltage', 'Voltage', 60], ['length', 'Length', 50],
+		['from', 'From', 110], ['to', 'To', 110], ['wires', 'Wires', 130], ['sheets', 'Sheet', 50]
+	];
+
+	// Absolute bounds of a vertex (inside groups too).
+	function absBounds(model, cell)
+	{
+		var g = model.getGeometry(cell);
+		var x = 0, y = 0;
+
+		for (var c = cell; c != null && model.isVertex(c); c = model.getParent(c))
+		{
+			var pg = model.getGeometry(c);
+			if (pg != null && !pg.relative) { x += pg.x; y += pg.y; }
+		}
+
+		return new mxRectangle(x, y, g ? g.width : 0, g ? g.height : 0);
+	}
+
+	// The points of a wire, worked out from the model alone (no view): its ends at the connection points, and its bends.
+	function wirePoints(model, edge)
+	{
+		var g = model.getGeometry(edge);
+		var es = parseStyle(model.getStyle(edge));
+
+		function end(source)
+		{
+			var t = model.getTerminal(edge, source);
+			if (t == null || !model.isVertex(t)) return (g != null) ? (source ? g.sourcePoint : g.targetPoint) : null;
+
+			var b = absBounds(model, t);
+			var fx = parseFloat(es[source ? 'exitX' : 'entryX']), fy = parseFloat(es[source ? 'exitY' : 'entryY']);
+
+			return isNaN(fx) || isNaN(fy) ? new mxPoint(b.getCenterX(), b.getCenterY()) : new mxPoint(b.x + fx * b.width, b.y + fy * b.height);
+		}
+
+		var pts = [end(true)].concat((g && g.points) || []).concat([end(false)]);
+
+		return pts.filter(function (p) { return p != null; });
+	}
+
+	function segmentHitsRect(a, b, r)
+	{
+		if (mxUtils.contains(r, a.x, a.y) || mxUtils.contains(r, b.x, b.y)) return true;
+
+		var c = [[r.x, r.y], [r.x + r.width, r.y], [r.x + r.width, r.y + r.height], [r.x, r.y + r.height]];
+
+		for (var i = 0; i < 4; i++)
+		{
+			var p = c[i], q = c[(i + 1) % 4];
+			if (mxUtils.intersection(a.x, a.y, b.x, b.y, p[0], p[1], q[0], q[1]) != null) return true;
+		}
+
+		return false;
+	}
+
+	/** One row per cable: its data from Ratings, and the wires drawn through it. */
+	function cableList(session)
+	{
+		var rows = {};
+
+		session.eachSheetModel(function (model, sheetIndex)
+		{
+			var edges = Object.keys(model.cells).map(function (id) { return model.cells[id]; }).filter(function (c) { return model.isEdge(c); });
+
+			allVertices(model).forEach(function (cell)
+			{
+				if (!isCableShape(parseStyle(model.getStyle(cell)).shape)) return;
+
+				var v = cell.value;
+				var get = function (k) { return mxUtils.isNode(v) ? String(v.getAttribute(k) || '') : ''; };
+				var tag = get('tag') || '(no tag)';
+				var row = rows[tag.toLowerCase()];
+
+				if (row == null)
+				{
+					row = rows[tag.toLowerCase()] = { tag: tag, wiresList: [], sheetList: [] };
+					['cableType', 'cores', 'voltage', 'length', 'from', 'to'].forEach(function (k) { row[k] = get(k); });
+				}
+
+				if (row.sheetList.indexOf(sheetIndex + 1) < 0) row.sheetList.push(sheetIndex + 1);
+
+				var box = absBounds(model, cell);
+
+				edges.forEach(function (e)
+				{
+					var pts = wirePoints(model, e);
+
+					for (var i = 1; i < pts.length; i++)
+					{
+						if (segmentHitsRect(pts[i - 1], pts[i], box))
+						{
+							var w = wireOf(e) || '?';
+							if (row.wiresList.indexOf(w) < 0) row.wiresList.push(w);
+							break;
+						}
+					}
+				});
+			});
+		});
+
+		return Object.keys(rows).map(function (k) { return rows[k]; }).sort(function (a, b) { return naturalCompare(a.tag, b.tag); }).map(function (r)
+		{
+			r.wires = r.wiresList.sort(naturalCompare).join(', ');
+			r.sheets = r.sheetList.join(', ');
+			return r;
+		});
+	}
+
+	function showCableList(ui)
+	{
+		showReport(ui, 'Cable list', CABLE_COLUMNS, cableList(ui.lteSession),
+			'No cables yet. Draw a Cable from Control panel (IEC) across the wires it carries and fill in its type, cores, length, from and to in Ratings. Run Extras → Number wires first to see wire numbers.');
+	}
+
 	// ------------------------------------------------------------------ contents sheet
 
 	var CONTENTS_COLUMNS = [
@@ -1171,6 +1289,7 @@
 		if (ui.lteRenderTabs) ui.lteRenderTabs();
 	}
 
+	/** A new sheet named "Legend" with every kind of symbol used in the diagram, drawn, with its name. */
 	function insertLegend(ui)
 	{
 		var session = ui.lteSession;
@@ -1283,7 +1402,7 @@
 		variable_frequency_drive: { poles: [['L1', 'U', 'ALWAYS'], ['L2', 'V', 'ALWAYS'], ['L3', 'W', 'ALWAYS']] }
 	};
 	// Simulated as wiring or sources only.
-	var SIM_PASSIVE = /^(terminal|terminal_strip_6|main_terminals_.*|terminals_24vdc|supply_.*|dc_source|protective_earth|ac_symbol|dc_symbol|surge_protective_device)$/;
+	var SIM_PASSIVE = /^(cable|terminal|terminal_strip_6|main_terminals_.*|terminals_24vdc|supply_.*|dc_source|protective_earth|ac_symbol|dc_symbol|surge_protective_device)$/;
 	var LINE = /^(L\d*|L\+|\+\d+(\.\d+)?V)$/i;
 	var RETURN = /^(N|0V|M)$/i;
 
@@ -2201,10 +2320,30 @@
 		['setting', 'Setting / range', '4-6.3 A'],
 		['coilVoltage', 'Coil / control voltage', '24 V DC'],
 		['breakingCapacity', 'Breaking capacity', '10 kA'],
+		['cableType', 'Cable type', 'H07RN-F', 'cable'],
+		['cores', 'Cores × cross-section', '4G1.5', 'cable'],
+		['length', 'Length', '12 m', 'cable'],
+		['from', 'From', '-X1 (panel)', 'cable'],
+		['to', 'To', '-M1 (pump)', 'cable'],
 		['manufacturer', 'Manufacturer', ''],
 		['partNo', 'Part number', '']
 	];
-	var LABEL_FIELDS = ['voltage', 'frequency', 'phases', 'current', 'power', 'setting', 'coilVoltage', 'breakingCapacity'];
+	var LABEL_FIELDS = ['voltage', 'frequency', 'phases', 'current', 'power', 'setting', 'coilVoltage', 'breakingCapacity', 'cableType', 'cores', 'length'];
+	// Fields for cables only: [.., .., .., 'cable']. Cables don't show the device ratings.
+	var CABLE_SKIP = ['frequency', 'phases', 'current', 'power', 'setting', 'coilVoltage', 'breakingCapacity'];
+
+	function isCableShape(shape)
+	{
+		return /(^|\.)cable$/.test(shape || '');
+	}
+
+	/** The ratings fields that apply to a cell's symbol. */
+	function fieldsFor(graph, cell)
+	{
+		var cable = isCableShape(graph.getCellStyle(cell).shape);
+
+		return RATING_FIELDS.filter(function (f) { return cable ? CABLE_SKIP.indexOf(f[0]) < 0 : f[3] !== 'cable'; });
+	}
 
 	var CTRL = 'mxgraph.lte.control.';
 	var CTRL_STYLE = 'html=1;pointerEvents=1;labelPosition=right;verticalLabelPosition=middle;align=left;verticalAlign=middle;' +
@@ -2246,6 +2385,7 @@
 		['Motor 3 Phase', 66, 62, 'Motor 3~', 'motor three phase induction', { tag: '-M1', voltage: '400 V', frequency: '50 Hz', power: '0.75 kW' }],
 		['Terminal', 10, 30, 'Terminal', 'terminal', { tag: '-X1:1' }],
 		['Terminal Strip 6', 95, 30, 'Terminal strip', 'terminal strip block', { tag: '-X1' }],
+		['Cable', 80, 16, 'Cable', 'cable wire harness multicore conductors w', { tag: '-W1', cores: '4G1.5' }],
 		['Off Sheet Connector', 24, 30, 'Off-sheet connector', 'off sheet page connector interruption point continuation link arrow', { tag: 'A1' }],
 		['Variable Frequency Drive', 60, 84, 'Frequency drive (VFD)', 'vfd variable frequency drive inverter', { tag: '-U1', voltage: '400 V', frequency: '50 Hz', power: '7.5 kW' }],
 		['Power Supply AC DC', 50, 60, 'Power supply AC/DC', 'power supply psu 24v dc', { tag: '-G1', voltage: '230 V AC / 24 V DC', current: '5 A' }],
@@ -2292,7 +2432,7 @@
 	{
 		var obj = mxUtils.createXmlDocument().createElement('object');
 
-		RATING_FIELDS.forEach(function (f) { obj.setAttribute(f[0], ratings[f[0]] || ''); });
+		RATING_FIELDS.forEach(function (f) { if (f[3] == null || ratings[f[0]]) obj.setAttribute(f[0], ratings[f[0]] || ''); });
 		obj.setAttribute('label', ratingsLabel(function (k) { return ratings[k] || ''; }));
 
 		return obj;
@@ -2323,7 +2463,8 @@
 		var next = mxUtils.isNode(value) ? value.cloneNode(true) : mxUtils.createXmlDocument().createElement('object');
 		var get = function (k) { return String(vals[k] || '').trim(); };
 
-		RATING_FIELDS.forEach(function (f) { next.setAttribute(f[0], get(f[0])); });
+		// Only the fields given: a cable's form leaves the device ratings as they are, and the other way round.
+		RATING_FIELDS.forEach(function (f) { if (f[0] in vals) next.setAttribute(f[0], get(f[0])); });
 
 		if (inBom) next.removeAttribute('bom');
 		else next.setAttribute('bom', '0');
@@ -2375,8 +2516,9 @@
 
 		var inputs = {};
 		var grid = el('div', { className: 'lte-form' });
+		var fields = fieldsFor(graph, cell);
 
-		RATING_FIELDS.forEach(function (f)
+		fields.forEach(function (f)
 		{
 			var id = 'lte-r-' + f[0];
 			inputs[f[0]] = el('input', { type: 'text', id: id, className: 'lte-input', placeholder: f[2] ? 'e.g. ' + f[2] : '' });
@@ -2394,7 +2536,7 @@
 		function apply()
 		{
 			var vals = {};
-			RATING_FIELDS.forEach(function (f) { vals[f[0]] = inputs[f[0]].value; });
+			fields.forEach(function (f) { vals[f[0]] = inputs[f[0]].value; });
 			applyRatings(graph, cell, vals, showOnLabel.checked, inBom.checked);
 			ui.hideDialog();
 		}
@@ -2673,6 +2815,7 @@
 		var get = function (k) { return isObj ? (value.getAttribute(k) || '') : ''; };
 		var inputs = {};
 		var panel = el('div', { className: 'lte-fpanel' });
+		var fields = fieldsFor(graph, cell);
 
 		var inBom = el('input', { type: 'checkbox' });
 		inBom.checked = get('bom') !== '0';
@@ -2683,11 +2826,11 @@
 		function save()
 		{
 			var vals = {};
-			RATING_FIELDS.forEach(function (f) { vals[f[0]] = inputs[f[0]].value; });
+			fields.forEach(function (f) { vals[f[0]] = inputs[f[0]].value; });
 			applyRatings(graph, cell, vals, showOnLabel.checked, inBom.checked);
 		}
 
-		RATING_FIELDS.forEach(function (f)
+		fields.forEach(function (f)
 		{
 			var input = el('input', { type: 'text', className: 'lte-finput', title: f[2] ? 'e.g. ' + f[2] : f[1] });
 			input.value = get(f[0]);
@@ -3913,6 +4056,7 @@
 		actions.addAction('lteRestore...', function () { restore(ui); });
 		actions.addAction('lteBom...', function () { showBom(ui); });
 		actions.addAction('lteTerminalPlan...', function () { showTerminalPlan(ui); });
+		actions.addAction('lteCableList...', function () { showCableList(ui); });
 		actions.addAction('lteLegend', function () { insertLegend(ui); });
 		actions.addAction('lteContents', function () { insertContents(ui); });
 
