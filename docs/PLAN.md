@@ -80,8 +80,8 @@ What was planned:
 - **Symbols from our ECDs:** compare LCP-EX-0101 (and the other sheets in the shared Drive folder) with the library.
   The PDF is 13 MB, over the Drive connector's limit, so it needs uploading to the session (or just its legend and a
   few schematic pages). Missing symbols are drawn as our own in `tools/make_control_stencils.py`.
-- **Licenses:** add the MIT (pako) and LGPL (jscolor) texts to `LICENSES/`, and choose a license for our own code
-  before sharing the app outside the team.
+- **Licenses:** pako (MIT) and jscolor (LGPL 3.0) texts are in `LICENSES/`. Still to choose: a license for our own
+  code, before sharing the app outside the team.
 
 ## Later
 

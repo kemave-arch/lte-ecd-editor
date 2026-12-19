@@ -29,10 +29,10 @@ and is included under its own license. Keep this file, and the files in `LICENSE
 
 | File | Library | License |
 | --- | --- | --- |
-| `vendor/grapheditor/deflate/pako.min.js` | pako, by Vitaly Puzrin and Andrei Tupitcin | MIT |
+| `vendor/grapheditor/deflate/pako.min.js` | pako, by Vitaly Puzrin and Andrei Tuputcyn | MIT. See `LICENSES/pako-MIT.txt` |
 | `vendor/grapheditor/sanitizer/sanitizer.min.js` | Google Caja HTML sanitizer (modified by JGraph, as noted in the file) | Apache License 2.0 |
-| `vendor/grapheditor/jscolor/` | jscolor 1.3.13, by Jan Odvarko | GNU LGPL. It ships as separate, unmodified files, so it can be replaced. |
+| `vendor/grapheditor/jscolor/` | jscolor 1.3.13, by Jan Odvarko | GNU LGPL 3.0 (text with the GPL 3.0 it builds on: `LICENSES/jscolor-LGPL-3.0.txt`). It ships as separate, unmodified files, so it can be replaced. |
 | `vendor/grapheditor/deflate/base64.js` | Base64 encoder/decoder from webtoolkit.info | Published for free use by webtoolkit.info. See the file header. |
 
-Before distributing outside the team: add the full MIT text for pako and the LGPL text for jscolor to `LICENSES/`, and
-consider replacing `base64.js` with the browser's built-in `atob`/`btoa`.
+Before distributing outside the team: consider replacing `base64.js` with the browser's built-in `atob`/`btoa`, and
+choose a license for LTE ECD Editor's own code.
