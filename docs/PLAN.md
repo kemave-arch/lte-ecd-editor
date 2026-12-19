@@ -30,7 +30,7 @@ Feature list and status: [FEATURES.md](FEATURES.md).
    Ratings and edited in a dialog. Exports and prints at the right size.
 4. **Ratings in the format panel** — done: a Ratings tab next to Style/Text/Arrange.
 
-## Phase 2 — ECD projects (next)
+## Phase 2 — ECD projects (mostly done)
 
 1. **Multi-sheet projects** — done: sheet tabs, sheet numbers in the title block, BOM and tags across sheets, PDF of all
    sheets, draw.io multi-page files open and save. A contents sheet is still to do.
@@ -39,9 +39,9 @@ Feature list and status: [FEATURES.md](FEATURES.md).
 3. **Wire and potential numbers** — done: nets traced through named terminals, terminal blocks and junctions; potentials
    from supply terminals; sheet.n numbers kept once given; shorts between potentials reported. The same net tracing will
    drive the simulator.
-4. **Reports:** terminal plan per terminal strip, cable list, legend sheet. Same export choices as the BOM.
+4. **Reports** — terminal plan and legend sheet done. A cable list is still to do (needs cables as objects).
 
-## Phase 3 — circuit simulator
+## Phase 3 — circuit simulator (next)
 
 Simulates control circuits made from the Control panel (IEC) symbols.
 

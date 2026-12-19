@@ -27,6 +27,8 @@
 		'lteRestore=Restore from backup',
 		'lteRatings=Ratings',
 		'lteBom=Bill of materials',
+		'lteTerminalPlan=Terminal plan',
+		'lteLegend=Legend sheet',
 		'lteAutoTags=Automatic tags',
 		'lteSheet=Sheet frame and title block',
 		'lteRenumberTags=Renumber tags',
@@ -240,7 +242,7 @@
 		this.put('file', new Menu(mxUtils.bind(this, function (menu, parent)
 		{
 			this.addMenuItems(menu, ['new', 'open', 'lteOpenFile', '-', 'save', 'saveAs', '-', 'import', 'export',
-				'-', 'lteBom', '-', 'lteBackup', 'lteRestore', '-', 'pageSetup', 'print'], parent);
+				'-', 'lteBom', 'lteTerminalPlan', 'lteLegend', '-', 'lteBackup', 'lteRestore', '-', 'pageSetup', 'print'], parent);
 		})));
 
 		this.put('extras', new Menu(mxUtils.bind(this, function (menu, parent)
@@ -947,6 +949,228 @@
 		editorUi.hideDialog();
 		download(data, filename, (format === 'svg') ? 'image/svg+xml' : 'application/xml');
 	};
+
+	// ------------------------------------------------------------------ reports: terminal plan, legend
+
+	var TERMINAL_COLUMNS = [
+		['strip', 'Strip', 70], ['terminal', 'Terminal', 60], ['wire', 'Wire', 70], ['to', 'Connected to', 260], ['sheets', 'Sheet', 50]
+	];
+
+	function refLabel(model, cell, name)
+	{
+		var tag = tagOf(cell) || plainText(model, cell, parseStyle(model.getStyle(cell))) || symbolName(parseStyle(model.getStyle(cell)).shape || '', parseStyle(model.getStyle(cell)));
+		return (name && name !== '*') ? tag + ':' + name : tag;
+	}
+
+	/** One row per terminal on every sheet: strip, terminal, wire numbers, what it connects to. */
+	function terminalPlan(session)
+	{
+		var rows = [];
+
+		session.eachSheetModel(function (model, sheetIndex)
+		{
+			var nets = buildNets(model);
+			var netOf = {};
+
+			nets.forEach(function (n)
+			{
+				n.ends.forEach(function (e)
+				{
+					var shape = parseStyle(model.getStyle(e.cell)).shape || '';
+					var base = PASS_THROUGH.test(shape) ? terminalBase(e.name) : e.name;
+					netOf[e.cell.id + '\u0001' + base] = n;
+				});
+			});
+
+			allVertices(model).forEach(function (cell)
+			{
+				var shape = parseStyle(model.getStyle(cell)).shape || '';
+				if (!PASS_THROUGH.test(shape)) return;
+
+				var tag = tagOf(cell);
+				var stencil = mxStencilRegistry.getStencil(shape);
+				var bases = [];
+
+				((stencil && stencil.constraints) || []).forEach(function (c)
+				{
+					var b = terminalBase(c.name);
+					if (bases.indexOf(b) < 0) bases.push(b);
+				});
+
+				bases.forEach(function (b)
+				{
+					var strip = tag, terminal = b;
+
+					// A single terminal is tagged -X1:3; its two sides are "in" and "out".
+					if (/(^|\.)terminal$/.test(shape))
+					{
+						var m = /^(.*):([^:]+)$/.exec(tag);
+						strip = m ? m[1] : tag;
+						terminal = m ? m[2] : '';
+					}
+
+					var net = netOf[cell.id + '\u0001' + b];
+					var wires = [], to = [];
+
+					if (net != null)
+					{
+						net.edges.forEach(function (e) { var w = wireOf(e); if (w && wires.indexOf(w) < 0) wires.push(w); });
+						net.ends.forEach(function (e)
+						{
+							if (e.cell === cell) return;
+							var label = refLabel(model, e.cell, PASS_THROUGH.test(parseStyle(model.getStyle(e.cell)).shape || '') ? terminalBase(e.name) : e.name);
+							if (to.indexOf(label) < 0) to.push(label);
+						});
+					}
+
+					rows.push({ strip: strip, terminal: terminal, wire: wires.join(', '), to: to.sort(naturalCompare).join(', '),
+						sheets: String(sheetIndex + 1), refs: [{ sheet: sheetIndex, id: cell.id }] });
+				});
+			});
+		});
+
+		rows.sort(function (a, b) { return naturalCompare(a.strip, b.strip) || naturalCompare(a.terminal, b.terminal); });
+
+		return rows;
+	}
+
+	/** A table dialog with Excel, CSV, copy and insert-table buttons. Clicking a row shows its cells in the diagram. */
+	function showReport(ui, title, cols, rows, emptyText)
+	{
+		var graph = ui.editor.graph;
+		var session = ui.lteSession;
+		var name = session.name || UNTITLED;
+
+		function close() { ui.hideDialog(); }
+
+		var body = el('tbody');
+
+		rows.forEach(function (r)
+		{
+			var tr = el('tr', { title: 'Show in the diagram' }, cols.map(function (c) { return el('td', { text: r[c[0]] }); }));
+			tr.addEventListener('click', function ()
+			{
+				close();
+				var sheet = r.refs[0].sheet;
+				session.switchSheet(sheet);
+				var cells = r.refs.filter(function (x) { return x.sheet === sheet; }).map(function (x) { return graph.getModel().getCell(x.id); })
+					.filter(function (c) { return c != null; });
+				graph.setSelectionCells(cells);
+				if (cells.length > 0) graph.scrollCellToVisible(cells[0]);
+			});
+			body.appendChild(tr);
+		});
+
+		var table = el('table', { className: 'lte-table' }, [el('thead', null, [el('tr', null, cols.map(function (c) { return el('th', { text: c[1] }); }))]), body]);
+		var buttons = [
+			el('button', { className: 'lte-btn', onclick: function () { download(bomXlsx(rows, name, cols), withExtension(name + ' ' + title, 'xlsx')); } }, ['Export Excel']),
+			el('button', { className: 'lte-btn', onclick: function () { download(bomCsv(rows, cols), withExtension(name + ' ' + title, 'csv'), 'text/csv;charset=utf-8'); } }, ['Export CSV']),
+			el('button', { className: 'lte-btn', onclick: function (evt)
+			{
+				var btn = evt.currentTarget;
+				var done = function (ok) { btn.textContent = ok ? 'Copied' : 'Copy failed'; setTimeout(function () { btn.textContent = 'Copy'; }, 1500); };
+				navigator.clipboard.writeText(bomTsv(rows, cols)).then(function () { done(true); }, function () { done(false); });
+			} }, ['Copy']),
+			el('button', { className: 'lte-btn', onclick: function () { close(); insertBomTable(graph, rows, title, cols); } }, ['Insert table']),
+			el('button', { className: 'lte-btn lte-btn-primary', onclick: close }, [mxResources.get('close')])
+		];
+
+		if (rows.length === 0) buttons.slice(0, 4).forEach(function (b) { b.disabled = true; });
+
+		var container = el('div', { className: 'lte-dialog' }, [
+			el('div', { className: 'lte-dialog-head' }, [el('h2', { text: title + ' · ' + name })]),
+			(rows.length > 0) ? el('div', { className: 'lte-table-wrap' }, [table]) : el('div', { className: 'lte-empty', text: emptyText }),
+			el('div', { className: 'lte-dialog-foot' }, [
+				el('div', { className: 'lte-usage', text: rows.length + ' row' + (rows.length === 1 ? '' : 's') + '. Click a row to show it in the diagram.' }),
+				el('div', { className: 'lte-actions' }, buttons)
+			])
+		]);
+
+		ui.showDialog(container, 860, 540, true, true);
+	}
+
+	function showTerminalPlan(ui)
+	{
+		showReport(ui, 'Terminal plan', TERMINAL_COLUMNS, terminalPlan(ui.lteSession),
+			'No terminals yet. Terminals, terminal strips and supply terminals from Control panel (IEC) are listed here, with their wires and what they connect to. Run Extras → Number wires first to see wire numbers.');
+	}
+
+	/** A new sheet named "Legend" with every kind of symbol used in the diagram, drawn, with its name. */
+	function insertLegend(ui)
+	{
+		var session = ui.lteSession;
+		var seen = {}, items = [];
+
+		session.eachSheetModel(function (model)
+		{
+			allVertices(model).forEach(function (c)
+			{
+				var style = parseStyle(model.getStyle(c));
+				var shape = style.shape || '';
+				if (!/^mxgraph\.(lte|electrical)\./.test(shape)) return;
+
+				var key = shape + (style.elSwitchState ? ':' + style.elSwitchState : '');
+				if (seen[key]) return;
+				seen[key] = true;
+
+				var g = model.getGeometry(c);
+				items.push({ name: symbolName(shape, style), style: model.getStyle(c), w: g ? g.width : 40, h: g ? g.height : 40 });
+			});
+		});
+
+		if (items.length === 0)
+		{
+			mxUtils.alert('No electrical symbols in this diagram yet.');
+			return;
+		}
+
+		items.sort(function (a, b) { return naturalCompare(a.name, b.name); });
+
+		session.addSheet();
+		session.sheets[session.sheetIndex].name = 'Legend';
+		ui.lteRenderTabs();
+
+		var graph = session.graph;
+		var model = graph.getModel();
+		var frame = findSheet(graph);
+		var fg = frame ? model.getGeometry(frame) : null;
+		var x0 = fg ? 70 : 20, y0 = fg ? 100 : 60;
+		var maxY = fg ? fg.height - 200 : Infinity;
+		var ROW = 70, COLW = 330, BOX = 60;
+		var x = x0, y = y0;
+
+		model.beginUpdate();
+		try
+		{
+			var title = new mxCell('<b>Legend</b>', new mxGeometry(x0, y0 - 40, 300, 24), 'text;html=1;fontSize=14;align=left;verticalAlign=middle;');
+			title.vertex = true;
+			graph.addCell(title);
+
+			items.forEach(function (it)
+			{
+				if (y + ROW > maxY) { y = y0; x += COLW; }
+
+				var s = Math.min(1, BOX / Math.max(it.w, it.h));
+				var w = it.w * s, h = it.h * s;
+				// Symbol only: no label, no data, so it never counts as a part.
+				var sym = new mxCell('', new mxGeometry(x + (BOX - w) / 2, y + (BOX - h) / 2, w, h), mxUtils.setStyle(it.style, 'lteLegend', '1'));
+				sym.vertex = true;
+				graph.addCell(sym);
+
+				var text = new mxCell(escapeHtml(it.name), new mxGeometry(x + BOX + 12, y, COLW - BOX - 30, BOX), 'text;html=1;fontSize=11;align=left;verticalAlign=middle;whiteSpace=wrap;');
+				text.vertex = true;
+				graph.addCell(text);
+
+				y += ROW;
+			});
+		}
+		finally
+		{
+			model.endUpdate();
+		}
+
+		session.changed();
+	}
 
 	// ------------------------------------------------------------------ About
 
@@ -2579,7 +2803,7 @@
 			(function visit(cell, inTable)
 			{
 				var style = parseStyle(model.getStyle(cell));
-				var table = inTable || style.lteBomTable == '1' || style.lteSheet == '1';
+				var table = inTable || style.lteBomTable == '1' || style.lteSheet == '1' || style.lteLegend == '1';
 
 				if (!table && model.isVertex(cell))
 				{
@@ -2661,8 +2885,9 @@
 		return rows;
 	}
 
-	function bomCsv(rows)
+	function bomCsv(rows, cols)
 	{
+		cols = cols || BOM_COLUMNS;
 		var q = function (v)
 		{
 			v = String(v == null ? '' : v);
@@ -2671,9 +2896,9 @@
 			if (/^[=+@\t\r]/.test(v)) v = '\'' + v;
 			return /[",\n\r;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 		};
-		var lines = [BOM_COLUMNS.map(function (c) { return q(c[1]); }).join(',')];
+		var lines = [cols.map(function (c) { return q(c[1]); }).join(',')];
 
-		rows.forEach(function (r) { lines.push(BOM_COLUMNS.map(function (c) { return q(r[c[0]]); }).join(',')); });
+		rows.forEach(function (r) { lines.push(cols.map(function (c) { return q(r[c[0]]); }).join(',')); });
 
 		return '\uFEFF' + lines.join('\r\n') + '\r\n';
 	}
@@ -2726,13 +2951,14 @@
 		return new Blob(chunks.concat(central, [end]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 	}
 
-	function bomXlsx(rows, title)
+	function bomXlsx(rows, title, cols)
 	{
+		cols = cols || BOM_COLUMNS;
 		var x = function (v) { return String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
 		var col = function (i) { return String.fromCharCode(65 + i); };
-		var all = [BOM_COLUMNS.map(function (c) { return c[1]; })].concat(rows.map(function (r)
+		var all = [cols.map(function (c) { return c[1]; })].concat(rows.map(function (r)
 		{
-			return BOM_COLUMNS.map(function (c) { return r[c[0]]; });
+			return cols.map(function (c) { return r[c[0]]; });
 		}));
 		var sheetRows = all.map(function (vals, ri)
 		{
@@ -2740,11 +2966,11 @@
 			{
 				var ref = col(ci) + (ri + 1), style = (ri === 0) ? ' s="1"' : '';
 				// Position and quantity are numbers, everything else text.
-				if (ri > 0 && (BOM_COLUMNS[ci][0] === 'qty' || BOM_COLUMNS[ci][0] === 'pos')) return '<c r="' + ref + '"><v>' + Number(v) + '</v></c>';
+				if (ri > 0 && (cols[ci][0] === 'qty' || cols[ci][0] === 'pos')) return '<c r="' + ref + '"><v>' + Number(v) + '</v></c>';
 				return '<c r="' + ref + '" t="inlineStr"' + style + '><is><t xml:space="preserve">' + x(v) + '</t></is></c>';
 			}).join('') + '</row>';
 		}).join('');
-		var cols = BOM_COLUMNS.map(function (c, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + Math.round(c[2] / 6) + '" customWidth="1"/>'; }).join('');
+		var cols = cols.map(function (c, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + Math.round(c[2] / 6) + '" customWidth="1"/>'; }).join('');
 		var X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 		var NS = 'http://schemas.openxmlformats.org/';
 		var sheetName = x(String(title).replace(/[\[\]:*?\/\\]/g, ' ').substring(0, 31)) || 'BOM';
@@ -2755,28 +2981,30 @@
 			['xl/workbook.xml', X + '<workbook xmlns="' + NS + 'spreadsheetml/2006/main" xmlns:r="' + NS + 'officeDocument/2006/relationships"><sheets><sheet name="' + sheetName + '" sheetId="1" r:id="rId1"/></sheets></workbook>'],
 			['xl/_rels/workbook.xml.rels', X + '<Relationships xmlns="' + NS + 'package/2006/relationships"><Relationship Id="rId1" Type="' + NS + 'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' + NS + 'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
 			['xl/styles.xml', X + '<styleSheet xmlns="' + NS + 'spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
-			['xl/worksheets/sheet1.xml', X + '<worksheet xmlns="' + NS + 'spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' + cols + '</cols><sheetData>' + sheetRows + '</sheetData><autoFilter ref="A1:' + col(BOM_COLUMNS.length - 1) + all.length + '"/></worksheet>']
+			['xl/worksheets/sheet1.xml', X + '<worksheet xmlns="' + NS + 'spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' + cols + '</cols><sheetData>' + sheetRows + '</sheetData><autoFilter ref="A1:' + col(cols.length - 1) + all.length + '"/></worksheet>']
 		]);
 	}
 
-	function bomTsv(rows)
+	function bomTsv(rows, cols)
 	{
+		cols = cols || BOM_COLUMNS;
 		var clean = function (v) { return String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '); };
-		return [BOM_COLUMNS.map(function (c) { return c[1]; }).join('\t')].concat(rows.map(function (r)
+		return [cols.map(function (c) { return c[1]; }).join('\t')].concat(rows.map(function (r)
 		{
-			return BOM_COLUMNS.map(function (c) { return clean(r[c[0]]); }).join('\t');
+			return cols.map(function (c) { return clean(r[c[0]]); }).join('\t');
 		})).join('\n');
 	}
 
 	// Inserts the BOM as a table of plain shapes (prints and exports everywhere, and stays editable), right of the diagram.
-	function insertBomTable(graph, rows, title)
+	function insertBomTable(graph, rows, title, cols)
 	{
+		var BOM_COLUMNS_ = cols || BOM_COLUMNS;
 		var model = graph.getModel();
 		var FONT = 9, LINE = 11, PAD = 6;
 		var cellStyle = 'rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#000000;fontSize=' + FONT +
 			';align=left;verticalAlign=middle;spacingLeft=3;spacingRight=3;';
 		var headStyle = cellStyle + 'fontStyle=1;fillColor=#F3F4F6;';
-		var width = BOM_COLUMNS.reduce(function (s, c) { return s + c[2]; }, 0);
+		var width = BOM_COLUMNS_.reduce(function (s, c) { return s + c[2]; }, 0);
 
 		function lines(text, w)
 		{
@@ -2797,16 +3025,16 @@
 
 		function addRow(values, style)
 		{
-			var h = Math.max(18, PAD + LINE * Math.max.apply(null, values.map(function (v, i) { return lines(v, BOM_COLUMNS[i][2]); })));
+			var h = Math.max(18, PAD + LINE * Math.max.apply(null, values.map(function (v, i) { return lines(v, BOM_COLUMNS_[i][2]); })));
 			var x = 0;
 
 			values.forEach(function (v, i)
 			{
-				var c = new mxCell(escapeHtml(v), new mxGeometry(x, y, BOM_COLUMNS[i][2], h), style);
+				var c = new mxCell(escapeHtml(v), new mxGeometry(x, y, BOM_COLUMNS_[i][2], h), style);
 				c.vertex = true;
 				c.connectable = false;
 				group.insert(c);
-				x += BOM_COLUMNS[i][2];
+				x += BOM_COLUMNS_[i][2];
 			});
 
 			y += h;
@@ -2819,8 +3047,8 @@
 		group.insert(titleCell);
 		y = 24;
 
-		addRow(BOM_COLUMNS.map(function (c) { return c[1]; }), headStyle);
-		rows.forEach(function (r) { addRow(BOM_COLUMNS.map(function (c) { return r[c[0]]; }), cellStyle); });
+		addRow(BOM_COLUMNS_.map(function (c) { return c[1]; }), headStyle);
+		rows.forEach(function (r) { addRow(BOM_COLUMNS_.map(function (c) { return r[c[0]]; }), cellStyle); });
 		group.geometry.height = y;
 
 		model.beginUpdate();
@@ -2968,6 +3196,8 @@
 		actions.addAction('lteBackup', function () { backup(); });
 		actions.addAction('lteRestore...', function () { restore(ui); });
 		actions.addAction('lteBom...', function () { showBom(ui); });
+		actions.addAction('lteTerminalPlan...', function () { showTerminalPlan(ui); });
+		actions.addAction('lteLegend', function () { insertLegend(ui); });
 
 		var autoTags = actions.addAction('lteAutoTags', function ()
 		{

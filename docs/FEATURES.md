@@ -16,6 +16,8 @@ Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
 | Sheets | Tabs under the drawing; + adds a sheet with the same frame; rename, duplicate, move, delete. Automatic sheet number in the title block (3 / 74). Tags, Renumber tags and the BOM (with a Sheet column) cover all sheets. PDF export of all sheets. Stored as a draw.io multi-page file. |
 | Cross-references | A coil lists its contacts with sheet/zone (NO 2/3B); each contact shows where its coil is (→ 1/2D). Linked by tag across sheets, always current, shown in exports. Extras → Cross-references turns them off. |
 | Wire and potential numbers | Extras → Number wires: nets traced through terminals and junctions; supply potentials (L1 … PE, +24V, 0V) named, other nets numbered sheet.n. Stored, so existing numbers stay; Renumber all wires starts over. Shorts between potentials reported. |
+| Terminal plan | File → Terminal plan…: strip, terminal, wire numbers, connected to, sheet. Excel, CSV, copy, insert table. |
+| Legend sheet | File → Legend sheet: a new sheet with every kind of symbol used, drawn, with its name. |
 | Autosave in the browser | IndexedDB, about a second after each change. |
 | My diagrams | Open, rename, duplicate, delete, search, thumbnails. |
 | Version history | Last 10 versions per diagram; restoring keeps the current one. |
@@ -29,8 +31,6 @@ Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
 
 | Feature | Phase | What it does |
 | --- | --- | --- |
-| Terminal plan | 2 | Terminal strip report: terminal, wire in, wire out, destination. |
-| Legend sheet | 2 | Every symbol used, drawn, with its name. |
 | Circuit simulator | 3 | Simulate control circuits: switch the supply on, press pushbuttons, see coils pull in, contacts change over, lamps light, and live wires coloured. |
 | Symbols from our ECDs | ongoing | Compare our drawings' symbols (e.g. LCP-EX-0101) with the library and add what is missing. Needs the PDF uploaded to this session. |
 | Edit connection points | later | Add, move or delete a symbol's connection points. |
