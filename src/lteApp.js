@@ -1083,6 +1083,42 @@
 		});
 	}
 
+	// Writes ratings to a symbol (one undo step) and rebuilds its label.
+	function applyRatings(graph, cell, vals, showOnLabel, inBom)
+	{
+		var model = graph.getModel();
+		var value = model.getValue(cell);
+		var next = mxUtils.isNode(value) ? value.cloneNode(true) : mxUtils.createXmlDocument().createElement('object');
+		var get = function (k) { return String(vals[k] || '').trim(); };
+
+		RATING_FIELDS.forEach(function (f) { next.setAttribute(f[0], get(f[0])); });
+
+		if (inBom) next.removeAttribute('bom');
+		else next.setAttribute('bom', '0');
+
+		if (showOnLabel)
+		{
+			next.removeAttribute('lteLabel');
+			next.setAttribute('label', ratingsLabel(get));
+		}
+		else
+		{
+			next.setAttribute('lteLabel', 'off');
+			next.setAttribute('label', get('tag') ? '<b>' + escapeHtml(get('tag')) + '</b>' : '');
+		}
+
+		model.beginUpdate();
+		try
+		{
+			model.setValue(cell, next);
+			if (!graph.isHtmlLabel(cell)) graph.setCellStyles('html', '1', [cell]);
+		}
+		finally
+		{
+			model.endUpdate();
+		}
+	}
+
 	// Ratings dialog for one symbol. Writes the fields as attributes and rebuilds the label from them.
 	function showRatings(ui, cell)
 	{
@@ -1125,36 +1161,9 @@
 
 		function apply()
 		{
-			var next = isObj ? value.cloneNode(true) : mxUtils.createXmlDocument().createElement('object');
-			var get = function (k) { return inputs[k].value.trim(); };
-
-			RATING_FIELDS.forEach(function (f) { next.setAttribute(f[0], get(f[0])); });
-
-			if (inBom.checked) next.removeAttribute('bom');
-			else next.setAttribute('bom', '0');
-
-			if (showOnLabel.checked)
-			{
-				next.removeAttribute('lteLabel');
-				next.setAttribute('label', ratingsLabel(get));
-			}
-			else
-			{
-				next.setAttribute('lteLabel', 'off');
-				next.setAttribute('label', get('tag') ? '<b>' + escapeHtml(get('tag')) + '</b>' : '');
-			}
-
-			model.beginUpdate();
-			try
-			{
-				model.setValue(cell, next);
-				if (!graph.isHtmlLabel(cell)) graph.setCellStyles('html', '1', [cell]);
-			}
-			finally
-			{
-				model.endUpdate();
-			}
-
+			var vals = {};
+			RATING_FIELDS.forEach(function (f) { vals[f[0]] = inputs[f[0]].value; });
+			applyRatings(graph, cell, vals, showOnLabel.checked, inBom.checked);
 			ui.hideDialog();
 		}
 
@@ -1411,6 +1420,129 @@
 		ui.showDialog(container, 460, 640, true, true);
 		inputs.project.focus();
 	}
+
+	// ------------------------------------------------------------------ ratings tab in the format panel
+
+	function hasRatingsTab(graph, cell)
+	{
+		if (cell == null || !graph.getModel().isVertex(cell) || isSheetCell(graph, cell)) return false;
+
+		var shape = graph.getCellStyle(cell).shape || '';
+		var v = cell.value;
+
+		return /^mxgraph\.(lte|electrical)\./.test(shape) || (mxUtils.isNode(v) && v.getAttribute('tag') != null);
+	}
+
+	function ratingsPanel(ui, cell)
+	{
+		var graph = ui.editor.graph;
+		var value = cell.value;
+		var isObj = mxUtils.isNode(value);
+		var get = function (k) { return isObj ? (value.getAttribute(k) || '') : ''; };
+		var inputs = {};
+		var panel = el('div', { className: 'lte-fpanel' });
+
+		var inBom = el('input', { type: 'checkbox' });
+		inBom.checked = get('bom') !== '0';
+		var showOnLabel = el('input', { type: 'checkbox' });
+		showOnLabel.checked = get('lteLabel') !== 'off';
+
+		// Runs only when the user changed a field or a box.
+		function save()
+		{
+			var vals = {};
+			RATING_FIELDS.forEach(function (f) { vals[f[0]] = inputs[f[0]].value; });
+			applyRatings(graph, cell, vals, showOnLabel.checked, inBom.checked);
+		}
+
+		RATING_FIELDS.forEach(function (f)
+		{
+			var input = el('input', { type: 'text', className: 'lte-finput', title: f[2] ? 'e.g. ' + f[2] : f[1] });
+			input.value = get(f[0]);
+
+			// A plain text label shows as the description, so it is kept when ratings are added.
+			if (!isObj && f[0] === 'description' && value != null && String(value).length > 0)
+			{
+				var tmp = document.createElement('div');
+				tmp.innerHTML = graph.isHtmlLabel(cell) ? String(value) : escapeHtml(value);
+				input.value = tmp.textContent;
+			}
+
+			input.addEventListener('change', save);
+			input.addEventListener('keydown', function (evt)
+			{
+				if (evt.key === 'Enter') { evt.preventDefault(); input.blur(); }
+				evt.stopPropagation();   // keep editor shortcuts (Delete, arrows ...) out of the text box
+			});
+			inputs[f[0]] = input;
+			panel.appendChild(el('label', { className: 'lte-flabel' }, [el('span', { text: f[1], title: f[1] }), input]));
+		});
+
+		inBom.addEventListener('change', save);
+		showOnLabel.addEventListener('change', save);
+
+		panel.appendChild(el('label', { className: 'lte-fcheck' }, [showOnLabel, ' Show ratings on the drawing']));
+		panel.appendChild(el('label', { className: 'lte-fcheck' }, [inBom, ' Include in the bill of materials']));
+
+		return panel;
+	}
+
+	// Adds a fourth tab, "Ratings", next to Style / Text / Arrange when one symbol is selected.
+	var formatRefresh = Format.prototype.refresh;
+
+	Format.prototype.refresh = function ()
+	{
+		formatRefresh.apply(this, arguments);
+
+		var ui = this.editorUi;
+		var graph = ui.editor.graph;
+		var cell = (graph.getSelectionCount() === 1) ? graph.getSelectionCell() : null;
+		var header = this.container.firstChild;
+
+		if (!hasRatingsTab(graph, cell) || header == null || this.container.style.width === '0px') return;
+
+		var labels = Array.prototype.filter.call(header.children, function (c) { return c.className === 'geFormatSection'; });
+
+		if (labels.length < 2) return;
+
+		var format = this;
+		var tab = labels[labels.length - 1].cloneNode(false);
+		var panelDiv = el('div');
+
+		mxUtils.write(tab, 'Ratings');
+		labels.forEach(function (l) { l.style.width = (100 / (labels.length + 1)) + '%'; });
+		tab.style.width = (100 / (labels.length + 1)) + '%';
+		tab.style.borderLeftWidth = '1px';
+		tab.style.backgroundColor = this.inactiveTabBackgroundColor;
+		tab.style.cursor = 'pointer';
+		header.appendChild(tab);
+
+		panelDiv.className = 'lte-fpanel-wrap';
+		panelDiv.style.display = 'none';
+		panelDiv.appendChild(ratingsPanel(ui, cell));
+		this.container.appendChild(panelDiv);
+
+		var others = Array.prototype.filter.call(this.container.children, function (c) { return c !== header && c !== panelDiv; });
+
+		function show(on)
+		{
+			format.lteRatingsTab = on;
+			panelDiv.style.display = on ? '' : 'none';
+			tab.style.backgroundColor = on ? '' : format.inactiveTabBackgroundColor;
+			tab.style.borderBottomWidth = on ? '0px' : '1px';
+
+			if (on)
+			{
+				others.forEach(function (c) { c.style.display = 'none'; });
+				labels.forEach(function (l) { l.style.backgroundColor = format.inactiveTabBackgroundColor; l.style.borderBottomWidth = '1px'; });
+			}
+		}
+
+		mxEvent.addListener(tab, 'click', function () { show(true); });
+		labels.forEach(function (l) { mxEvent.addListener(l, 'click', function () { show(false); }); });
+
+		if (this.lteRatingsTab) show(true);
+	};
 
 	// ------------------------------------------------------------------ automatic tags
 

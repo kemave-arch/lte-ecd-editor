@@ -25,7 +25,7 @@ To host it for the team, copy the folder to any static web host or internal web 
   breakers, overload relays, switch disconnector with fuses, NO/NC/changeover contacts, pushbuttons, E-stop, coils,
   lamps, heater, 3~ motor, terminals, VFD, AC/DC power supply, SSR, phase monitoring relay, SPD, PLC CPU and I/O modules,
   Ethernet switch. Every terminal is a connection point named like the device terminal (A1, 13, L1, U1 ...).
-- **Ratings:** right-click a symbol → Ratings… to set its tag, description, voltage, frequency, phases, current,
+- **Ratings:** select a symbol and open the Ratings tab of the right-hand panel (or right-click → Ratings…) to set its tag, description, voltage, frequency, phases, current,
   power, setting, coil voltage, breaking capacity, manufacturer and part number. The filled-in ratings show next to the
   symbol and are saved in the diagram.
 - **Bill of materials:** File → Bill of materials… lists every electrical symbol and every shape with a tag or part

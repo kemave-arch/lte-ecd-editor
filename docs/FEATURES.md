@@ -9,7 +9,7 @@ Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
 | Diagram editor | Shapes, connectors, text, layers, grid, zoom, undo/redo, copy/paste, align, group, find shapes. |
 | Electrical symbol libraries | 527 IEC/ANSI symbols in 24 libraries, plus 18 parametric switching devices. |
 | Control panel (IEC) symbols | 45 of our own: AC/DC sources and `~`/`=` marks, 3PH/1PH supplies, main supply terminals (L1 L2 L3 N PE, 24 V DC), contactors, MCCB/MCB, motor protection breakers, overload relays, switch disconnector with fuses, NO/NC/changeover contacts, pushbuttons, E-stop, selector switch, coils, lamps, heater, 3~ motor, terminals, terminal strip, VFD, AC/DC power supply, SSR, phase monitoring relay, SPD, PLC CPU, DI/DO/AI/AO modules, Ethernet switch. Terminals are named connection points (A1, 13, L1, U1 …). |
-| Ratings | Right-click a symbol → Ratings…: tag, description, voltage, frequency, phases, current, power, setting, coil voltage, breaking capacity, manufacturer, part number. Shown next to the symbol, saved in the diagram. |
+| Ratings | Ratings tab in the right-hand panel, or right-click → Ratings…: tag, description, voltage, frequency, phases, current, power, setting, coil voltage, breaking capacity, manufacturer, part number. Shown next to the symbol, saved in the diagram. |
 | Bill of materials | File → Bill of materials…: tags, description, symbol, ratings, manufacturer, part number, quantity. Groups identical parts. Export Excel (.xlsx) or CSV, copy, insert as a table on the drawing, click a row to find its parts. Symbols can be left out in Ratings. |
 | Automatic tags | New, pasted or duplicated symbols get the next free tag (-K2, -X1:3 …). Contacts keep their device's tag and follow it when copied with it. Extras → Renumber tags (column by column, one undo step). Can be turned off in Extras. |
 | Sheet frame and title block | Extras → Sheet frame and title block…: A4–A0, portrait or landscape, zone markers (1, 2 … across, A, B … down), title block (company, project, customer, drawing title and number, revision, sheet, date, drawn, checked, approved). Sets the page size. Locked; double-click the title block to edit. |
@@ -26,7 +26,6 @@ Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
 
 | Feature | Phase | What it does |
 | --- | --- | --- |
-| Ratings in the format panel | 1 | Edit ratings in the right-hand panel without opening a dialog. |
 | Multi-sheet projects | 2 | One diagram with many sheets (an ECD has dozens), sheet numbers, a table of contents. |
 | Cross-references | 2 | Coil -K1 shows where its contacts are (sheet/zone), contacts show where the coil is. Off-sheet arrows for wires that continue on another sheet. |
 | Wire and potential numbers | 2 | Number wires automatically. Potentials (L1, N, +24V, 0V) carried across sheets. |

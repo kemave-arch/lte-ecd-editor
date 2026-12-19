@@ -13,7 +13,7 @@ Feature list and status: [FEATURES.md](FEATURES.md).
 - **Every change is checked** in a headless browser (load, save, reload, export, no errors, no external requests)
   before it is pushed. Pushing to `main` updates the live site.
 
-## Phase 1 — data on symbols (next)
+## Phase 1 — data on symbols (done)
 
 1. **Bill of materials** — done.
    - Reads the open diagram: every vertex whose value carries Ratings (tag, description, ratings, manufacturer, part
@@ -28,9 +28,9 @@ Feature list and status: [FEATURES.md](FEATURES.md).
    bottom. Done when inserting three contactors gives -K1, -K2, -K3 and renumbering is one undo step.
 3. **Sheet frame and title block** — done: frames A4–A0 landscape, 10 mm border, zone markers, title block fields stored like
    Ratings and edited in a dialog. Exports and prints at the right size.
-4. **Ratings in the format panel**, as a tab next to Style/Text/Arrange.
+4. **Ratings in the format panel** — done: a Ratings tab next to Style/Text/Arrange.
 
-## Phase 2 — ECD projects
+## Phase 2 — ECD projects (next)
 
 1. **Multi-sheet projects:** one file, many sheets, sheet numbers and a contents sheet. Builds on the editor's
    pages; the storage and export code learn to handle all pages (today: first page only when opening draw.io files).

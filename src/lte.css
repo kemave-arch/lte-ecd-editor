@@ -199,3 +199,11 @@
 .lte-table tbody tr:hover { background: var(--lte-hover); }
 .lte-table td:first-child, .lte-table td:nth-child(2) { text-align: right; width: 1%; white-space: nowrap; color: var(--lte-muted); }
 .lte-table td:nth-child(3) { font-weight: 600; }
+
+/* Ratings tab in the format panel */
+.lte-fpanel { padding: 10px 12px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 11px; color: #374151; }
+.lte-flabel { display: grid; grid-template-columns: 82px 1fr; align-items: center; gap: 6px; }
+.lte-flabel span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lte-finput { font: inherit; font-size: 12px; padding: 3px 5px; border: 1px solid #d1d5db; border-radius: 3px; min-width: 0; }
+.lte-finput:focus { outline: 2px solid var(--lte-blue); outline-offset: -1px; border-color: transparent; }
+.lte-fcheck { display: flex; align-items: center; gap: 5px; margin-top: 4px; }
