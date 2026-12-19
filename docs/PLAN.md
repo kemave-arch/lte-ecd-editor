@@ -32,8 +32,8 @@ Feature list and status: [FEATURES.md](FEATURES.md).
 
 ## Phase 2 — ECD projects (next)
 
-1. **Multi-sheet projects:** one file, many sheets, sheet numbers and a contents sheet. Builds on the editor's
-   pages; the storage and export code learn to handle all pages (today: first page only when opening draw.io files).
+1. **Multi-sheet projects** — done: sheet tabs, sheet numbers in the title block, BOM and tags across sheets, PDF of all
+   sheets, draw.io multi-page files open and save. A contents sheet is still to do.
 2. **Cross-references:** contacts linked to their coil by tag. The coil shows a contact mirror (NO/NC with sheet.zone),
    each contact shows the coil's sheet.zone. Off-sheet connectors with target sheet.zone.
 3. **Wire and potential numbers:** automatic wire numbers per sheet; potentials (L1, L2, L3, N, PE, +24V, 0V) named

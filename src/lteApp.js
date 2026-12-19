@@ -13,7 +13,7 @@
 {
 	'use strict';
 
-	var VERSION = '0.1.0';
+	var VERSION = '0.2.0';
 	var APP_NAME = 'LTE ECD Editor';
 	var LAST_KEY = 'lte-last-diagram';
 	var AUTOSAVE_DELAY = 1000;
@@ -134,37 +134,9 @@
 	 */
 	function toModelXml(text)
 	{
-		text = Graph.zapGremlins(String(text || '').replace(/^\uFEFF/, '').trim());
-		var doc = mxUtils.parseXml(text);
-		var root = doc.documentElement;
+		var sheets = parseSheets(text);
 
-		if (root == null || root.nodeName === 'parsererror' || doc.getElementsByTagName('parsererror').length > 0)
-		{
-			throw new Error('This file is not a diagram (it is not valid XML).');
-		}
-
-		if (root.nodeName === 'mxGraphModel') return { xml: mxUtils.getXml(root), pages: 1 };
-
-		if (root.nodeName === 'mxfile')
-		{
-			var pages = root.getElementsByTagName('diagram');
-
-			if (pages.length === 0) throw new Error('This draw.io file has no pages.');
-
-			var page = pages[0];
-			var model = page.getElementsByTagName('mxGraphModel')[0];
-
-			if (model != null) return { xml: mxUtils.getXml(model), pages: pages.length };
-
-			var data = mxUtils.trim(mxUtils.getTextContent(page));
-			var xml = Graph.decompress(data);
-
-			if (xml == null || xml.indexOf('<mxGraphModel') < 0) throw new Error('The first page of this file could not be read.');
-
-			return { xml: xml, pages: pages.length };
-		}
-
-		throw new Error('This file is not a diagram (expected <mxGraphModel> or <mxfile>, found <' + root.nodeName + '>).');
+		return { xml: sheets[0].xml, pages: sheets.length };
 	}
 
 	// ------------------------------------------------------------------ sidebar: electrical libraries
@@ -307,11 +279,15 @@
 		this.timer = null;
 		this.saving = null;   // Promise of the save in flight
 		this.again = false;   // another change arrived while saving
+		this.sheets = [{ id: sheetId(), name: 'Sheet 1', xml: null }];
+		this.sheetIndex = 0;
 	}
 
 	Session.prototype.xml = function ()
 	{
-		return mxUtils.getXml(this.editor.getGraphXml());
+		this.syncSheet();
+
+		return sheetsToXml(this.sheets);
 	};
 
 	Session.prototype.thumbnail = function ()
@@ -432,20 +408,8 @@
 	/** Shows the given model XML as the open diagram, without treating it as an edit. */
 	Session.prototype.load = function (xml, rec)
 	{
-		var doc = mxUtils.parseXml(xml);
-
-		this.loading = true;
-
-		try
-		{
-			this.editor.setGraphXml(doc.documentElement);
-			this.editor.undoManager.clear();
-		}
-		finally
-		{
-			this.loading = false;
-		}
-
+		this.sheets = parseSheets(xml);
+		this.showSheet(0);
 		this.editor.setModified(false);
 		this.setCurrent(rec);
 		this.status((rec != null) ? mxResources.get('lteAllSaved') : '');
@@ -473,19 +437,8 @@
 
 		return this.flush().catch(function () { }).then(function ()
 		{
-			self.loading = true;
-
-			try
-			{
-				self.graph.model.clear();
-				self.editor.resetGraph();
-				self.editor.undoManager.clear();
-			}
-			finally
-			{
-				self.loading = false;
-			}
-
+			self.sheets = [{ id: sheetId(), name: 'Sheet 1', xml: null }];
+			self.showSheet(0);
 			self.editor.setModified(false);
 			self.setCurrent(null);
 			self.status('');
@@ -498,7 +451,7 @@
 		var self = this;
 		var parsed;
 
-		try { parsed = toModelXml(text); }
+		try { parsed = sheetsToXml(parseSheets(text)); }
 		catch (e) { mxUtils.alert(e.message); return Promise.resolve(null); }
 
 		return this.flush().catch(function () { }).then(function ()
@@ -506,17 +459,12 @@
 			return uniqueName(baseName(filename));
 		}).then(function (name)
 		{
-			self.load(parsed.xml, null);
+			self.load(parsed, null);
 			self.name = name;
 
 			return self.save({ name: name, asNew: true });
 		}).then(function (rec)
 		{
-			if (parsed.pages > 1)
-			{
-				mxUtils.alert('This file has ' + parsed.pages + ' pages. Only the first page was opened.');
-			}
-
 			return rec;
 		});
 	};
@@ -835,10 +783,10 @@
 	}
 
 	/**
-	 * A one-page PDF holding one JPEG image. Page size follows the diagram: mxGraph units are 1/100 inch,
-	 * so a unit is 0.72 pt; the image is drawn over the full page.
+	 * A PDF with one JPEG image per page: pages = [{ bytes, pxW, pxH, ptW, ptH }]. Page size follows each image: mxGraph
+	 * units are 1/100 inch, so a unit is 0.72 pt; the image is drawn over the full page.
 	 */
-	function jpegToPdf(jpegBytes, pxW, pxH, ptW, ptH)
+	function jpegsToPdf(pages)
 	{
 		var enc = new TextEncoder();
 		var parts = [];
@@ -867,26 +815,80 @@
 			push('endobj\n');
 		}
 
-		var W = ptW.toFixed(2), H = ptH.toFixed(2);
-		var content = 'q ' + W + ' 0 0 ' + H + ' 0 0 cm /Im0 Do Q';
+		var n = pages.length;
+		var info = 3 + 3 * n;
+		var kids = pages.map(function (p, i) { return (3 + 3 * i) + ' 0 R'; }).join(' ');
 
 		push('%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n');
 		obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
-		obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-		obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
-		obj(4, '<< /Type /XObject /Subtype /Image /Width ' + pxW + ' /Height ' + pxH +
-			' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpegBytes.length + ' >>', jpegBytes);
-		obj(5, '<< /Length ' + content.length + ' >>', content);
-		obj(6, '<< /Producer (' + APP_NAME + ' ' + VERSION + ') /CreationDate (D:' + new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) + ') >>');
+		obj(2, '<< /Type /Pages /Kids [' + kids + '] /Count ' + n + ' >>');
+
+		pages.forEach(function (p, i)
+		{
+			var o = 3 + 3 * i;
+			var W = p.ptW.toFixed(2), H = p.ptH.toFixed(2);
+			var content = 'q ' + W + ' 0 0 ' + H + ' 0 0 cm /Im0 Do Q';
+
+			obj(o, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /XObject << /Im0 ' + (o + 1) + ' 0 R >> >> /Contents ' + (o + 2) + ' 0 R >>');
+			obj(o + 1, '<< /Type /XObject /Subtype /Image /Width ' + p.pxW + ' /Height ' + p.pxH +
+				' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + p.bytes.length + ' >>', p.bytes);
+			obj(o + 2, '<< /Length ' + content.length + ' >>', content);
+		});
+
+		obj(info, '<< /Producer (' + APP_NAME + ' ' + VERSION + ') /CreationDate (D:' + new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) + ') >>');
 
 		var xref = length;
-		var table = 'xref\n0 7\n0000000000 65535 f \n';
+		var table = 'xref\n0 ' + (info + 1) + '\n0000000000 65535 f \n';
 
-		for (var i = 1; i <= 6; i++) table += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+		for (var i = 1; i <= info; i++) table += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
 
-		push(table + 'trailer\n<< /Size 7 /Root 1 0 R /Info 6 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+		push(table + 'trailer\n<< /Size ' + (info + 1) + ' /Root 1 0 R /Info ' + info + ' 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
 
 		return new Blob(parts, { type: 'application/pdf' });
+	}
+
+	function jpegPage(canvas, s)
+	{
+		return canvasBlob(canvas, 'image/jpeg', 0.92).then(function (blob) { return blob.arrayBuffer(); }).then(function (buf)
+		{
+			var pt = 0.72 / s;
+			return { bytes: new Uint8Array(buf), pxW: canvas.width, pxH: canvas.height, ptW: canvas.width * pt, ptH: canvas.height * pt };
+		});
+	}
+
+	// Every sheet as one PDF page. The editor shows each sheet in turn while it is drawn, then returns to the open one.
+	function allSheetsPdf(editorUi, bg, s, b)
+	{
+		var session = editorUi.lteSession;
+		var start = session.sheetIndex;
+		var pages = [];
+
+		session.syncSheet();
+
+		var chain = Promise.resolve();
+
+		session.sheets.forEach(function (sheet, i)
+		{
+			chain = chain.then(function ()
+			{
+				session.showSheet(i);
+				return rasterize(editorUi.editor.graph, bg, s, b).then(function (canvas) { return jpegPage(canvas, s); }, function (e)
+				{
+					return null;   // an empty sheet has no page
+				}).then(function (page) { if (page != null) pages.push(page); });
+			});
+		});
+
+		return chain.then(function ()
+		{
+			session.showSheet(start);
+			if (pages.length === 0) throw new Error('The diagram is empty.');
+			return jpegsToPdf(pages);
+		}, function (e)
+		{
+			session.showSheet(start);
+			throw e;
+		});
 	}
 
 	ExportDialog.exportFile = function (editorUi, name, format, bg, s, b, dpi)
@@ -895,7 +897,7 @@
 
 		if (format === 'xml')
 		{
-			ExportDialog.saveLocalFile(editorUi, mxUtils.getXml(editorUi.editor.getGraphXml()), withExtension(name, 'xml'), format);
+			ExportDialog.saveLocalFile(editorUi, editorUi.lteSession.xml(), withExtension(name, 'xml'), format);
 
 			return;
 		}
@@ -908,6 +910,18 @@
 		}
 
 		var white = (bg == null || bg === mxConstants.NONE) ? '#ffffff' : bg;
+		var count = editorUi.lteSession.sheets.length;
+
+		if (format === 'pdf' && count > 1 && mxUtils.confirm('Export all ' + count + ' sheets to one PDF, one sheet per page? Cancel exports only this sheet.'))
+		{
+			allSheetsPdf(editorUi, white, s, b).then(function (blob)
+			{
+				download(blob, withExtension(name, 'pdf'));
+				editorUi.hideDialog();
+			}, function (e) { mxUtils.alert(e.message); });
+
+			return;
+		}
 
 		rasterize(graph, (format === 'png') ? bg : white, s, b).then(function (canvas)
 		{
@@ -915,11 +929,7 @@
 			if (format === 'jpg') return canvasBlob(canvas, 'image/jpeg', 0.92).then(function (blob) { download(blob, withExtension(name, 'jpg')); });
 
 			// pdf
-			return canvasBlob(canvas, 'image/jpeg', 0.92).then(function (blob) { return blob.arrayBuffer(); }).then(function (buf)
-			{
-				var pt = 0.72 / s;
-				download(jpegToPdf(new Uint8Array(buf), canvas.width, canvas.height, canvas.width * pt, canvas.height * pt), withExtension(name, 'pdf'));
-			});
+			return jpegPage(canvas, s).then(function (page) { download(jpegsToPdf([page]), withExtension(name, 'pdf')); });
 		}).then(function ()
 		{
 			editorUi.hideDialog();
@@ -955,6 +965,360 @@
 	}
 
 	// ------------------------------------------------------------------ start-up
+
+	// ------------------------------------------------------------------ sheets (pages)
+
+	// A diagram is a list of sheets. One sheet is stored as a plain <mxGraphModel>; several as a draw.io <mxfile> with one
+	// <diagram> per sheet (uncompressed), so draw.io opens them too.
+	var SHEET_TOKEN = '{{sheet}}';
+
+	function sheetId()
+	{
+		return 'sheet-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+	}
+
+	function parseSheets(text)
+	{
+		text = Graph.zapGremlins(String(text || '').replace(/^\uFEFF/, '').trim());
+		var doc = mxUtils.parseXml(text);
+		var root = doc.documentElement;
+
+		if (root == null || root.nodeName === 'parsererror' || doc.getElementsByTagName('parsererror').length > 0)
+		{
+			throw new Error('This file is not a diagram (it is not valid XML).');
+		}
+
+		if (root.nodeName === 'mxGraphModel') return [{ id: sheetId(), name: 'Sheet 1', xml: mxUtils.getXml(root) }];
+
+		if (root.nodeName === 'mxfile')
+		{
+			var pages = Array.prototype.filter.call(root.childNodes, function (n) { return n.nodeName === 'diagram'; });
+
+			if (pages.length === 0) throw new Error('This draw.io file has no pages.');
+
+			return pages.map(function (page, i)
+			{
+				var model = page.getElementsByTagName('mxGraphModel')[0];
+				var xml = (model != null) ? mxUtils.getXml(model) : Graph.decompress(mxUtils.trim(mxUtils.getTextContent(page)));
+
+				if (xml == null || xml.indexOf('<mxGraphModel') < 0) throw new Error('Page ' + (i + 1) + ' of this file could not be read.');
+
+				return { id: page.getAttribute('id') || sheetId(), name: page.getAttribute('name') || ('Sheet ' + (i + 1)), xml: xml };
+			});
+		}
+
+		throw new Error('This file is not a diagram (expected <mxGraphModel> or <mxfile>, found <' + root.nodeName + '>).');
+	}
+
+	function sheetsToXml(sheets)
+	{
+		if (sheets.length === 1 && sheets[0].name === 'Sheet 1') return sheets[0].xml;
+
+		var doc = mxUtils.createXmlDocument();
+		var file = doc.createElement('mxfile');
+		file.setAttribute('host', APP_NAME);
+		file.setAttribute('version', VERSION);
+
+		sheets.forEach(function (s)
+		{
+			var d = doc.createElement('diagram');
+			d.setAttribute('id', s.id);
+			d.setAttribute('name', s.name);
+			d.appendChild(doc.importNode(mxUtils.parseXml(s.xml).documentElement, true));
+			file.appendChild(d);
+		});
+
+		return mxUtils.getXml(file);
+	}
+
+	function decodeModel(xml)
+	{
+		var doc = mxUtils.parseXml(xml);
+		var model = new mxGraphModel();
+		new mxCodec(doc).decode(doc.documentElement, model);
+
+		return { model: model, node: doc.documentElement };
+	}
+
+	function encodeModel(model, node)
+	{
+		var out = new mxCodec(mxUtils.createXmlDocument()).encode(model);
+
+		for (var i = 0; i < node.attributes.length; i++) out.setAttribute(node.attributes[i].name, node.attributes[i].value);
+
+		return mxUtils.getXml(out);
+	}
+
+	// Style string → object. Named styles (a word without "=") are ignored except as _name; enough for shape and flags.
+	function parseStyle(style)
+	{
+		var out = {};
+
+		String(style || '').split(';').forEach(function (part)
+		{
+			var i = part.indexOf('=');
+			if (i > 0) out[part.substring(0, i)] = part.substring(i + 1);
+			else if (part) out._name = out._name || part;
+		});
+
+		return out;
+	}
+
+	Session.prototype.syncSheet = function ()
+	{
+		if (this.sheets != null && this.sheets[this.sheetIndex] != null)
+		{
+			this.sheets[this.sheetIndex].xml = mxUtils.getXml(this.editor.getGraphXml());
+		}
+	};
+
+	/** Shows sheet i in the editor, without treating it as an edit. */
+	Session.prototype.showSheet = function (i)
+	{
+		var sheet = this.sheets[i];
+
+		this.loading = true;
+
+		try
+		{
+			if (sheet.xml != null)
+			{
+				// Page settings the sheet doesn't set itself go back to the defaults, not the previous sheet's.
+				this.editor.resetGraph();
+				this.editor.setGraphXml(mxUtils.parseXml(sheet.xml).documentElement);
+			}
+			else
+			{
+				this.graph.model.clear();
+				this.editor.resetGraph();
+			}
+
+			this.editor.undoManager.clear();
+		}
+		finally
+		{
+			this.loading = false;
+		}
+
+		this.sheetIndex = i;
+		this.graph.refresh();
+		if (this.ui.lteRenderTabs) this.ui.lteRenderTabs();
+	};
+
+	Session.prototype.switchSheet = function (i)
+	{
+		if (i === this.sheetIndex || i < 0 || i >= this.sheets.length) return;
+		if (this.graph.isEditing()) this.graph.stopEditing();
+
+		this.syncSheet();
+		this.showSheet(i);
+	};
+
+	/** XML of a blank sheet with the current sheet's page settings. */
+	Session.prototype.blankSheetXml = function ()
+	{
+		var node = this.editor.getGraphXml();
+		var doc = node.ownerDocument;
+		var root = doc.createElement('root');
+		var c0 = doc.createElement('mxCell');
+		var c1 = doc.createElement('mxCell');
+
+		c0.setAttribute('id', '0');
+		c1.setAttribute('id', '1');
+		c1.setAttribute('parent', '0');
+		root.appendChild(c0);
+		root.appendChild(c1);
+
+		while (node.firstChild != null) node.removeChild(node.firstChild);
+		node.appendChild(root);
+
+		return mxUtils.getXml(node);
+	};
+
+	Session.prototype.sheetName = function ()
+	{
+		var names = {};
+		this.sheets.forEach(function (s) { names[s.name.toLowerCase()] = true; });
+
+		for (var n = this.sheets.length + 1; ; n++)
+		{
+			if (!names[('Sheet ' + n).toLowerCase()]) return 'Sheet ' + n;
+		}
+	};
+
+	/** New sheet after the current one. It gets the same frame and title block, with the sheet number automatic. */
+	Session.prototype.addSheet = function ()
+	{
+		if (this.graph.isEditing()) this.graph.stopEditing();
+		this.syncSheet();
+
+		var frame = findSheet(this.graph);
+		var data = null;
+
+		if (frame != null && mxUtils.isNode(frame.value))
+		{
+			data = {};
+			['size', 'orientation'].concat(SHEET_FIELDS.map(function (f) { return f[0]; })).forEach(function (k)
+			{
+				data[k] = frame.value.getAttribute(k) || '';
+			});
+			data.sheet = '';
+		}
+
+		var at = this.sheetIndex + 1;
+		this.sheets.splice(at, 0, { id: sheetId(), name: this.sheetName(), xml: this.blankSheetXml() });
+		this.showSheet(at);
+
+		if (data != null)
+		{
+			this.loading = true;
+			try { this.graph.model.add(this.graph.getDefaultParent(), buildSheet(data).cell, 0); }
+			finally { this.loading = false; }
+			this.editor.undoManager.clear();
+		}
+
+		this.changed();
+	};
+
+	Session.prototype.duplicateSheet = function (i)
+	{
+		this.syncSheet();
+		var src = this.sheets[i];
+		this.sheets.splice(i + 1, 0, { id: sheetId(), name: src.name + ' (copy)', xml: src.xml });
+		this.showSheet(i + 1);
+		this.changed();
+	};
+
+	Session.prototype.deleteSheet = function (i)
+	{
+		if (this.sheets.length < 2) return;
+		if (!mxUtils.confirm('Delete sheet "' + this.sheets[i].name + '"? The version history keeps the diagram as it was.')) return;
+
+		this.syncSheet();
+		this.sheets.splice(i, 1);
+		this.showSheet(Math.min(i, this.sheets.length - 1));
+		this.changed();
+	};
+
+	Session.prototype.renameSheet = function (i)
+	{
+		var name = window.prompt('Sheet name', this.sheets[i].name);
+
+		if (name == null || !name.trim() || name.trim() === this.sheets[i].name) return;
+
+		this.sheets[i].name = name.trim();
+		if (this.ui.lteRenderTabs) this.ui.lteRenderTabs();
+		this.changed();
+	};
+
+	Session.prototype.moveSheet = function (i, to)
+	{
+		if (to < 0 || to >= this.sheets.length || to === i) return;
+
+		this.syncSheet();
+		var current = this.sheets[this.sheetIndex];
+		var s = this.sheets.splice(i, 1)[0];
+		this.sheets.splice(to, 0, s);
+		this.sheetIndex = this.sheets.indexOf(current);
+		this.graph.refresh();
+		if (this.ui.lteRenderTabs) this.ui.lteRenderTabs();
+		this.changed();
+	};
+
+	/** Runs fn(model, sheetIndex, sheet) for every sheet: the live model for the open sheet, a decoded copy for others. */
+	Session.prototype.eachSheetModel = function (fn)
+	{
+		this.syncSheet();
+
+		for (var i = 0; i < this.sheets.length; i++)
+		{
+			if (i === this.sheetIndex) fn(this.graph.getModel(), i, this.sheets[i], null);
+			else
+			{
+				var d = decodeModel(this.sheets[i].xml);
+				fn(d.model, i, this.sheets[i], d.node);
+			}
+		}
+	};
+
+	/** Device tags on all sheets except the open one. */
+	Session.prototype.otherSheetTags = function ()
+	{
+		var out = [];
+		var self = this;
+
+		this.sheets.forEach(function (s, i)
+		{
+			if (i !== self.sheetIndex && s.xml != null) out = out.concat(sheetTags(s));
+		});
+
+		return out;
+	};
+
+	function createSheetTabs(ui)
+	{
+		var session = ui.lteSession;
+		var bar = el('div', { className: 'lte-tabs' });
+
+		bar.style.height = '30px';
+		ui.tabContainer = bar;
+		ui.container.appendChild(bar);
+
+		function tabMenu(i, evt)
+		{
+			var menu = new mxPopupMenu(function (m)
+			{
+				m.addItem('Rename…', null, function () { session.renameSheet(i); });
+				m.addItem('Duplicate', null, function () { session.duplicateSheet(i); });
+				m.addSeparator();
+				m.addItem('Move left', null, function () { session.moveSheet(i, i - 1); }, null, null, i > 0);
+				m.addItem('Move right', null, function () { session.moveSheet(i, i + 1); }, null, null, i < session.sheets.length - 1);
+				m.addSeparator();
+				m.addItem('Delete', null, function () { session.deleteSheet(i); }, null, null, session.sheets.length > 1);
+			});
+
+			menu.div.className += ' geMenubarMenu';
+			menu.smartSeparators = true;
+			menu.showDisabled = true;
+			menu.autoExpand = true;
+			menu.hideMenu = mxUtils.bind(menu, function ()
+			{
+				mxPopupMenu.prototype.hideMenu.apply(this, arguments);
+				this.destroy();
+			});
+			menu.popup(evt.clientX + 1, evt.clientY + 1, null, evt);
+			ui.setCurrentMenu(menu);
+		}
+
+		ui.lteRenderTabs = function ()
+		{
+			bar.innerHTML = '';
+
+			var add = el('button', { className: 'lte-tab-add', title: 'New sheet', 'aria-label': 'New sheet', onclick: function () { session.addSheet(); } }, ['+']);
+			bar.appendChild(add);
+
+			var list = el('div', { className: 'lte-tab-list', role: 'tablist' });
+
+			session.sheets.forEach(function (s, i)
+			{
+				var tab = el('button', { className: 'lte-tab' + (i === session.sheetIndex ? ' lte-tab-on' : ''), role: 'tab',
+					'aria-selected': String(i === session.sheetIndex), title: s.name + ' — double-click to rename, right-click for more' }, [s.name]);
+
+				tab.addEventListener('click', function () { session.switchSheet(i); });
+				tab.addEventListener('dblclick', function () { session.renameSheet(i); });
+				tab.addEventListener('contextmenu', function (evt) { evt.preventDefault(); tabMenu(i, evt); });
+				list.appendChild(tab);
+			});
+
+			bar.appendChild(list);
+			bar.appendChild(el('span', { className: 'lte-tab-count', text: session.sheets.length + ' sheet' + (session.sheets.length === 1 ? '' : 's') }));
+
+			var on = list.querySelector('.lte-tab-on');
+			if (on != null && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		};
+
+		ui.refresh();
+	}
 
 	// ------------------------------------------------------------------ control panel symbols and ratings
 
@@ -1198,7 +1562,7 @@
 	var SHEET_FIELDS = [
 		['company', 'Company', ''], ['project', 'Project', ''], ['customer', 'Customer', ''],
 		['title', 'Drawing title', 'e.g. Control circuit, extruder'], ['drawingNo', 'Drawing number', 'e.g. LCP-EX-0101'],
-		['revision', 'Revision', 'e.g. A'], ['sheet', 'Sheet', 'e.g. 1 / 74'], ['date', 'Date', ''],
+		['revision', 'Revision', 'e.g. A'], ['sheet', 'Sheet', 'automatic: 1 / 74'], ['date', 'Date', ''],
 		['drawn', 'Drawn', ''], ['checked', 'Checked', ''], ['approved', 'Approved', '']
 	];
 
@@ -1314,9 +1678,9 @@
 		TB.forEach(function (b)
 		{
 			var big = (b[0] === 'company' || b[0] === 'title' || b[0] === 'drawingNo');
+			var text = (b[0] === 'sheet' && !data.sheet) ? SHEET_TOKEN : escapeHtml(data[b[0]] || '');
 			var label = '<div style="font-size:6px;color:#4b5563;text-transform:uppercase;letter-spacing:0.3px">' + escapeHtml(names[b[0]]) +
-				'</div><div style="font-size:' + (big ? 11 : 9) + 'px;' + (big ? 'font-weight:bold;' : '') + '">' +
-				escapeHtml(data[b[0]] || '') + '</div>';
+				'</div><div style="font-size:' + (big ? 11 : 9) + 'px;' + (big ? 'font-weight:bold;' : '') + '">' + text + '</div>';
 			add(label, tx + b[1] * MM, ty + b[2] * MM, b[3] * MM, b[4] * MM,
 				'rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;align=left;verticalAlign=top;' +
 				'spacingLeft=3;spacingTop=1;overflow=hidden;connectable=0;lteTitleBlock=1;');
@@ -1330,7 +1694,7 @@
 		var graph = ui.editor.graph;
 		var model = graph.getModel();
 		var existing = findSheet(graph);
-		var current = { size: 'A3', orientation: 'landscape', date: new Date().toISOString().substring(0, 10), sheet: '1 / 1',
+		var current = { size: 'A3', orientation: 'landscape', date: new Date().toISOString().substring(0, 10), sheet: '',
 			title: (ui.lteSession && ui.lteSession.name) || '' };
 
 		if (existing != null && mxUtils.isNode(existing.value))
@@ -1564,7 +1928,22 @@
 
 	function isContact(graph, cell)
 	{
-		return CONTACT_SHAPES.indexOf(graph.getCellStyle(cell).shape) >= 0;
+		return CONTACT_SHAPES.indexOf(parseStyle(cell.style).shape) >= 0;
+	}
+
+	var tagCache = {};   // sheet id → { xml, tags }: device tags on that sheet
+
+	function sheetTags(sheet)
+	{
+		var hit = tagCache[sheet.id];
+
+		if (hit == null || hit.xml !== sheet.xml)
+		{
+			var model = decodeModel(sheet.xml).model;
+			hit = tagCache[sheet.id] = { xml: sheet.xml, tags: allVertices(model).filter(function (c) { return tagOf(c) && !isContact(null, c); }).map(tagOf) };
+		}
+
+		return hit.tags;
 	}
 
 	// "-K12" → ["-K", 12]; "-X1:3" → ["-X1:", 3]; no trailing number → null.
@@ -1619,7 +1998,7 @@
 
 	// Added devices whose tag is already taken get the next free number of their kind. Contacts added in the same go
 	// (a copied circuit) follow their device.
-	function assignTags(graph, added)
+	function assignTags(graph, added, otherTags)
 	{
 		var model = graph.getModel();
 		var addedSet = new Set(added);
@@ -1637,6 +2016,8 @@
 		{
 			if (!addedSet.has(c) && !isContact(graph, c) && tagOf(c)) note(tagOf(c));
 		});
+
+		(otherTags || []).forEach(note);
 
 		var renamed = {};
 
@@ -1666,52 +2047,89 @@
 		});
 	}
 
-	// Renumbers every kind of tag from 1, in reading order of the drawing: by column (left to right), then top to bottom.
-	// Contacts follow their device. One undo step.
-	function renumberTags(graph)
+	// Renumbers every kind of tag from 1, in reading order: sheet by sheet, then by column (left to right), then top to
+	// bottom. Contacts follow their device, on any sheet. The open sheet changes as one undo step; other sheets are kept in
+	// the version history.
+	function renumberTags(session)
 	{
-		var model = graph.getModel();
-		var devices = allVertices(model).filter(function (c) { return tagOf(c) && !isContact(graph, c) && splitTag(tagOf(c)) != null; });
-		var pos = function (c)
-		{
-			var s = graph.view.getState(c);
-			var g = model.getGeometry(c);
-			return (s != null) ? [s.x / graph.view.scale, s.y / graph.view.scale] : [g.x, g.y];
-		};
+		var graph = session.graph;
+		var devices = [];
+		var models = [];
 		var COLUMN = 40;
+
+		function absPos(model, cell)
+		{
+			var x = 0, y = 0;
+
+			for (var c = cell; c != null && model.isVertex(c); c = model.getParent(c))
+			{
+				var g = model.getGeometry(c);
+				if (g != null && !g.relative) { x += g.x; y += g.y; }
+			}
+
+			return [x, y];
+		}
+
+		session.eachSheetModel(function (model, i, sheet, node)
+		{
+			models.push({ model: model, sheet: sheet, node: node, live: node == null });
+
+			allVertices(model).forEach(function (c)
+			{
+				if (tagOf(c) && !isContact(graph, c) && splitTag(tagOf(c)) != null) devices.push({ sheet: i, cell: c, model: model, pos: absPos(model, c) });
+			});
+		});
 
 		devices.sort(function (a, b)
 		{
-			var pa = pos(a), pb = pos(b);
-			return (Math.round(pa[0] / COLUMN) - Math.round(pb[0] / COLUMN)) || (pa[1] - pb[1]) || (pa[0] - pb[0]);
+			return (a.sheet - b.sheet) || (Math.round(a.pos[0] / COLUMN) - Math.round(b.pos[0] / COLUMN)) ||
+				(a.pos[1] - b.pos[1]) || (a.pos[0] - b.pos[0]);
 		});
 
 		var counters = {}, map = {}, changes = 0;
+		var liveModel = graph.getModel();
 
-		model.beginUpdate();
+		function setTag(model, cell, tag)
+		{
+			if (model === liveModel) model.setValue(cell, withTag(cell.value, tag));
+			else cell.value = withTag(cell.value, tag);
+			changes++;
+		}
+
+		liveModel.beginUpdate();
 		try
 		{
-			devices.forEach(function (c)
+			devices.forEach(function (d)
 			{
-				var old = tagOf(c), prefix = splitTag(old)[0];
+				var old = tagOf(d.cell), prefix = splitTag(old)[0];
 				var key = prefix.toLowerCase();
 				counters[key] = (counters[key] || 0) + 1;
 				var tag = prefix + counters[key];
 
 				if (map[old] == null) map[old] = tag;
-				if (tag !== old) { model.setValue(c, withTag(c.value, tag)); changes++; }
+				if (tag !== old) setTag(d.model, d.cell, tag);
 			});
 
-			allVertices(model).forEach(function (c)
+			models.forEach(function (m)
 			{
-				var old = tagOf(c);
-				if (isContact(graph, c) && map[old] != null && map[old] !== old) { model.setValue(c, withTag(c.value, map[old])); changes++; }
+				allVertices(m.model).forEach(function (c)
+				{
+					var old = tagOf(c);
+					if (isContact(graph, c) && map[old] != null && map[old] !== old) setTag(m.model, c, map[old]);
+				});
 			});
 		}
 		finally
 		{
-			model.endUpdate();
+			liveModel.endUpdate();
 		}
+
+		models.forEach(function (m)
+		{
+			if (!m.live) m.sheet.xml = encodeModel(m.model, m.node);
+		});
+
+		if (changes > 0) session.changed();
 
 		return changes;
 	}
@@ -1721,7 +2139,7 @@
 	// Symbols that are marks, not parts.
 	var NOT_PARTS = /^mxgraph\.(lte\.control\.(ac_symbol|dc_symbol|protective_earth)|electrical\.(signal_sources\.(protective_earth|signal_ground|chassis|earth|ground|noiseless_earth)|transmission\.|waveforms\.))/;
 	var BOM_COLUMNS = [
-		['pos', 'Pos', 34], ['qty', 'Qty', 34], ['tags', 'Tags', 110], ['description', 'Description', 150],
+		['pos', 'Pos', 34], ['qty', 'Qty', 34], ['tags', 'Tags', 110], ['sheets', 'Sheet', 50], ['description', 'Description', 150],
 		['symbol', 'Symbol', 130], ['ratings', 'Ratings', 160], ['manufacturer', 'Manufacturer', 100], ['partNo', 'Part number', 120]
 	];
 
@@ -1746,12 +2164,13 @@
 		return last.charAt(0).toUpperCase() + last.substring(1);
 	}
 
-	function plainText(graph, cell)
+	function plainText(model, cell, style)
 	{
-		var label = graph.convertValueToString(cell);
+		var v = model.getValue(cell);
+		var label = mxUtils.isNode(v) ? v.getAttribute('label') : v;
 
 		if (label == null || label === '') return '';
-		if (!graph.isHtmlLabel(cell)) return String(label).trim();
+		if (style.html != '1') return String(label).trim();
 
 		var tmp = document.createElement('div');
 		tmp.innerHTML = String(label).replace(/<br\s*\/?>/gi, ' ').replace(/<\/(div|p)>/gi, ' ');
@@ -1765,43 +2184,44 @@
 		return [first].concat(LABEL_FIELDS.slice(3).map(get)).filter(Boolean).join(', ');
 	}
 
-	// One entry per part on the diagram: every electrical symbol, and every shape that has a tag or part number.
-	function collectParts(graph)
+	// One entry per part in the diagram, on every sheet: every electrical symbol, and every shape that has a tag or
+	// part number.
+	function collectParts(session)
 	{
-		var model = graph.getModel();
 		var parts = [];
 
-		function visit(cell, inTable)
+		session.eachSheetModel(function (model, sheetIndex)
 		{
-			var style = graph.getCellStyle(cell);
-			var table = inTable || style.lteBomTable == '1';
-
-			if (!table && model.isVertex(cell))
+			(function visit(cell, inTable)
 			{
-				var value = model.getValue(cell);
-				var isObj = mxUtils.isNode(value);
-				var get = function (k) { return (isObj ? (value.getAttribute(k) || '') : '').trim(); };
-				var shape = style.shape || '';
-				var electrical = /^mxgraph\.(lte|electrical)\./.test(shape);
+				var style = parseStyle(model.getStyle(cell));
+				var table = inTable || style.lteBomTable == '1' || style.lteSheet == '1';
 
-				if ((electrical || get('tag') || get('partNo')) && get('bom') !== '0' && !NOT_PARTS.test(shape))
+				if (!table && model.isVertex(cell))
 				{
-					parts.push({
-						cell: cell,
-						tag: isObj ? get('tag') : plainText(graph, cell),
-						description: get('description'),
-						symbol: electrical ? symbolName(shape, style) : '',
-						ratings: ratingsText(get),
-						manufacturer: get('manufacturer'),
-						partNo: get('partNo')
-					});
+					var value = model.getValue(cell);
+					var isObj = mxUtils.isNode(value);
+					var get = function (k) { return (isObj ? (value.getAttribute(k) || '') : '').trim(); };
+					var shape = style.shape || '';
+					var electrical = /^mxgraph\.(lte|electrical)\./.test(shape);
+
+					if ((electrical || get('tag') || get('partNo')) && get('bom') !== '0' && !NOT_PARTS.test(shape))
+					{
+						parts.push({
+							ref: { sheet: sheetIndex, id: cell.id },
+							tag: isObj ? get('tag') : plainText(model, cell, style),
+							description: get('description'),
+							symbol: electrical ? symbolName(shape, style) : '',
+							ratings: ratingsText(get),
+							manufacturer: get('manufacturer'),
+							partNo: get('partNo')
+						});
+					}
 				}
-			}
 
-			for (var i = 0; i < model.getChildCount(cell); i++) visit(model.getChildAt(cell, i), table);
-		}
-
-		visit(model.getRoot(), false);
+				for (var i = 0; i < model.getChildCount(cell); i++) visit(model.getChildAt(cell, i), table);
+			})(model.getRoot(), false);
+		});
 
 		return parts;
 	}
@@ -1825,14 +2245,14 @@
 
 			if (row == null)
 			{
-				row = { tagList: [], cells: [], description: p.description, symbol: p.symbol, ratings: p.ratings,
+				row = { tagList: [], refs: [], description: p.description, symbol: p.symbol, ratings: p.ratings,
 					manufacturer: p.manufacturer, partNo: p.partNo };
 				rows.push(row);
 				if (key != null) byKey[key] = row;
 			}
 
 			if (p.tag) row.tagList.push(p.tag);
-			row.cells.push(p.cell);
+			row.refs.push(p.ref);
 			// Keep the first filled-in text of a group, so a part number on one symbol is enough.
 			['description', 'symbol', 'ratings', 'manufacturer'].forEach(function (k) { if (!row[k] && p[k]) row[k] = p[k]; });
 		});
@@ -1841,7 +2261,9 @@
 		{
 			r.tagList.sort(naturalCompare);
 			r.tags = r.tagList.join(', ');
-			r.qty = r.cells.length;
+			r.qty = r.refs.length;
+			r.sheets = r.refs.map(function (x) { return x.sheet + 1; }).filter(function (n, i, a) { return a.indexOf(n) === i; })
+				.sort(function (a, b) { return a - b; }).join(', ');
 		});
 
 		rows.sort(function (a, b)
@@ -2037,7 +2459,8 @@
 	{
 		var graph = ui.editor.graph;
 		var grouped = true;
-		var parts = collectParts(graph);
+		var session = ui.lteSession;
+		var parts = collectParts(session);
 		var rows = [];
 		var name = (ui.lteSession && ui.lteSession.name) || UNTITLED;
 
@@ -2062,8 +2485,12 @@
 				tr.addEventListener('click', function ()
 				{
 					close();
-					graph.setSelectionCells(r.cells);
-					graph.scrollCellToVisible(r.cells[0]);
+					var sheet = r.refs[0].sheet;
+					session.switchSheet(sheet);
+					var cells = r.refs.filter(function (x) { return x.sheet === sheet; }).map(function (x) { return graph.getModel().getCell(x.id); })
+						.filter(function (c) { return c != null; });
+					graph.setSelectionCells(cells);
+					if (cells.length > 0) graph.scrollCellToVisible(cells[0]);
 				});
 				body.appendChild(tr);
 			});
@@ -2167,9 +2594,15 @@
 
 		actions.addAction('lteRenumberTags...', function ()
 		{
-			if (!mxUtils.confirm('Renumber all tags from 1, column by column (left to right, top to bottom)? Contacts follow their device. Undo reverts it.')) return;
-			var n = renumberTags(ui.editor.graph);
-			session.status(n === 0 ? 'Tags already in order' : n + ' tag' + (n === 1 ? '' : 's') + ' renumbered');
+			var many = session.sheets.length > 1;
+			if (!mxUtils.confirm('Renumber all tags from 1' + (many ? ', sheet by sheet,' : '') + ' column by column (left to right, top to bottom)? Contacts follow their device. ' +
+				(many ? 'Undo reverts this sheet; File → Open → History has the diagram as it was.' : 'Undo reverts it.'))) return;
+			// Store pending changes first, so the version history holds the diagram as it was before renumbering.
+			session.flush().catch(function () { }).then(function ()
+			{
+				var n = renumberTags(session);
+				session.status(n === 0 ? 'Tags already in order' : n + ' tag' + (n === 1 ? '' : 's') + ' renumbered');
+			});
 		});
 
 		// New symbols (from the library, pasted or duplicated) get the next free tag when theirs is taken.
@@ -2177,10 +2610,28 @@
 		{
 			if (!autoTagsOn() || session.loading) return;
 			var graph = ui.editor.graph;
-			assignTags(graph, expandAdded(graph.getModel(), evt.getProperty('cells') || []));
+			assignTags(graph, expandAdded(graph.getModel(), evt.getProperty('cells') || []), session.otherSheetTags());
 		});
 
 		var graph0 = ui.editor.graph;
+
+		// Sheet tabs under the drawing.
+		createSheetTabs(ui);
+		ui.lteRenderTabs();
+
+		// "Sheet" in the title block, when left empty, shows this sheet's number and the count: 3 / 74.
+		var getLabel = graph0.getLabel;
+		graph0.getLabel = function (cell)
+		{
+			var label = getLabel.apply(this, arguments);
+
+			if (typeof label === 'string' && label.indexOf(SHEET_TOKEN) >= 0)
+			{
+				label = label.split(SHEET_TOKEN).join((session.sheetIndex + 1) + ' / ' + session.sheets.length);
+			}
+
+			return label;
+		};
 
 		// Sheet frame: in the Extras menu; locked, never selected; double-click the title block to edit it.
 		actions.addAction('lteSheet...', function () { showSheetDialog(ui); });
@@ -2214,7 +2665,7 @@
 			try
 			{
 				result = duplicateCells.apply(this, arguments);
-				if (autoTagsOn() && result != null) assignTags(this, expandAdded(model, result));
+				if (autoTagsOn() && result != null) assignTags(this, expandAdded(model, result), session.otherSheetTags());
 			}
 			finally
 			{

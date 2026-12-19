@@ -39,11 +39,15 @@ To host it for the team, copy the folder to any static web host or internal web 
   with zone markers and a title block: company, project, customer, drawing title and number, revision, sheet, date,
   drawn, checked, approved. The page is set to the same size. The frame is locked, so Select All and Delete leave it
   alone. Double-click the title block to edit it or remove the frame.
+- **Sheets:** a diagram can have many sheets, shown as tabs under the drawing. + adds a sheet with the same frame and
+  title block. Double-click a tab to rename it; right-click for duplicate, move and delete. Leave "Sheet" empty in the
+  title block to number sheets automatically (3 / 74). Tags, Renumber tags and the bill of materials cover all sheets.
+  PDF export can put every sheet on its own page. Multi-page draw.io files open with all their pages.
 - **Autosave:** every change is stored about a second later. The status in the menu bar shows "All changes saved".
 - **My diagrams** (File → Open): open, rename, duplicate, delete, search, and see each diagram's version history.
   The last 10 versions are kept, and restoring one keeps the current version.
-- **Files:** File → Open from computer opens `.xml` and `.drawio` files (draw.io files, plain or compressed, first page),
-  and File → Import adds a file's contents to the open diagram.
+- **Files:** File → Open from computer opens `.xml` and `.drawio` files (draw.io files, plain or compressed, all pages),
+  and File → Import adds a file's contents (its first page) to the open sheet.
 - **Export:** PNG, JPG, PDF, SVG and XML, all made in the browser.
 - **Backup:** My diagrams → Back up all diagrams downloads one `.json` file, and Restore from backup loads it back. This is
   how diagrams move to another computer or browser, or get shared with a teammate.

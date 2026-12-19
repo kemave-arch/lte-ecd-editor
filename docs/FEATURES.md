@@ -13,11 +13,12 @@ Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
 | Bill of materials | File → Bill of materials…: tags, description, symbol, ratings, manufacturer, part number, quantity. Groups identical parts. Export Excel (.xlsx) or CSV, copy, insert as a table on the drawing, click a row to find its parts. Symbols can be left out in Ratings. |
 | Automatic tags | New, pasted or duplicated symbols get the next free tag (-K2, -X1:3 …). Contacts keep their device's tag and follow it when copied with it. Extras → Renumber tags (column by column, one undo step). Can be turned off in Extras. |
 | Sheet frame and title block | Extras → Sheet frame and title block…: A4–A0, portrait or landscape, zone markers (1, 2 … across, A, B … down), title block (company, project, customer, drawing title and number, revision, sheet, date, drawn, checked, approved). Sets the page size. Locked; double-click the title block to edit. |
+| Sheets | Tabs under the drawing; + adds a sheet with the same frame; rename, duplicate, move, delete. Automatic sheet number in the title block (3 / 74). Tags, Renumber tags and the BOM (with a Sheet column) cover all sheets. PDF export of all sheets. Stored as a draw.io multi-page file. |
 | Autosave in the browser | IndexedDB, about a second after each change. |
 | My diagrams | Open, rename, duplicate, delete, search, thumbnails. |
 | Version history | Last 10 versions per diagram; restoring keeps the current one. |
 | Backup and restore | All diagrams in one `.json` file. Moves diagrams between computers and teammates. |
-| Open and import | `.xml` and `.drawio` files (plain or compressed, first page). |
+| Open and import | `.xml` and `.drawio` files (plain or compressed, all pages). Import adds a file's first page to the open sheet. |
 | Export | PNG, JPG, PDF, SVG, XML, made in the browser. Print. |
 | Offline and private | No server, no accounts, no analytics, no external requests. |
 | Live site | GitHub Pages: https://kemave-arch.github.io/lte-ecd-editor/ |
@@ -26,7 +27,6 @@ Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
 
 | Feature | Phase | What it does |
 | --- | --- | --- |
-| Multi-sheet projects | 2 | One diagram with many sheets (an ECD has dozens), sheet numbers, a table of contents. |
 | Cross-references | 2 | Coil -K1 shows where its contacts are (sheet/zone), contacts show where the coil is. Off-sheet arrows for wires that continue on another sheet. |
 | Wire and potential numbers | 2 | Number wires automatically. Potentials (L1, N, +24V, 0V) carried across sheets. |
 | Terminal plan | 2 | Terminal strip report: terminal, wire in, wire out, destination. |
