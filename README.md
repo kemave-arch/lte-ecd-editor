@@ -54,6 +54,13 @@ To host it for the team, copy the folder to any static web host or internal web 
   sheet), with the same Excel, CSV, copy and insert-table choices as the bill of materials.
 - **Legend sheet:** File → Legend sheet adds a sheet named Legend that shows every kind of electrical symbol used, drawn,
   with its name.
+- **Circuit simulator:** Extras → Simulate… first lists what can be simulated, the supplies it found, and anything it
+  can't simulate (faded during the simulation), contacts without a coil and loose wire ends. Then click the diagram:
+  a pushbutton is pressed while the mouse button is held; E-stops, selector switches, breakers, fuses and overload
+  relays toggle. Coils pull in and their contacts (linked by tag, on any sheet) change over, 3~ motors run when they
+  get three phases, lamps light. Live wires turn red, return wires blue, closed contacts green, and a log shows what
+  changed. Shorts and circuits that never settle are reported. Reset puts everything back to its start position; Stop
+  leaves the mode. It runs in the browser and never changes the diagram.
 - **Autosave:** every change is stored about a second later. The status in the menu bar shows "All changes saved".
 - **My diagrams** (File → Open): open, rename, duplicate, delete, search, and see each diagram's version history.
   The last 10 versions are kept, and restoring one keeps the current version.

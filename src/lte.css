@@ -243,3 +243,26 @@
 .lte-tab:focus-visible, .lte-tab-add:focus-visible { outline: 2px solid var(--lte-blue); outline-offset: -2px; }
 .lte-tab-add { padding: 0 9px; font-size: 15px; line-height: 1; }
 .lte-tab-count { align-self: center; color: var(--lte-muted); padding: 0 6px; flex: none; }
+
+/* Simulator */
+.lte-sim-bar {
+	position: absolute;
+	z-index: 3;
+	max-width: 760px;
+	background: #fff;
+	border: 1px solid #d1d5db;
+	border-left: 4px solid #16a34a;
+	border-radius: 6px;
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+	padding: 8px 10px;
+	font: 12px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+	color: var(--lte-text);
+}
+.lte-sim-head { display: flex; align-items: center; gap: 10px; }
+.lte-sim-hint { color: var(--lte-muted); flex: 1 1 auto; }
+.lte-sim-head .lte-btn { padding: 4px 10px; font-size: 12px; }
+.lte-sim-warn { margin-top: 6px; color: var(--lte-danger); font-weight: 600; }
+.lte-sim-log { margin-top: 6px; color: #374151; font-family: ui-monospace, monospace; font-size: 11px; }
+.lte-sim-items { overflow: auto; flex: 1 1 auto; }
+.lte-sim-items h3 { font-size: 13px; margin: 10px 0 2px; }
+.lte-sim-items p { margin: 0; color: #374151; }

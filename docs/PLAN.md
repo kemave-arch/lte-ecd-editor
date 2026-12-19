@@ -30,7 +30,7 @@ Feature list and status: [FEATURES.md](FEATURES.md).
    Ratings and edited in a dialog. Exports and prints at the right size.
 4. **Ratings in the format panel** — done: a Ratings tab next to Style/Text/Arrange.
 
-## Phase 2 — ECD projects (mostly done)
+## Phase 2 — ECD projects (mostly done; leftovers below)
 
 1. **Multi-sheet projects** — done: sheet tabs, sheet numbers in the title block, BOM and tags across sheets, PDF of all
    sheets, draw.io multi-page files open and save. A contents sheet is still to do.
@@ -41,9 +41,14 @@ Feature list and status: [FEATURES.md](FEATURES.md).
    drive the simulator.
 4. **Reports** — terminal plan and legend sheet done. A cable list is still to do (needs cables as objects).
 
-## Phase 3 — circuit simulator (next)
+## Phase 3 — circuit simulator (done)
 
-Simulates control circuits made from the Control panel (IEC) symbols.
+Simulates control circuits made from the Control panel (IEC) symbols. Done: Extras → Simulate… shows the checklist,
+then runs the circuit in the browser. Tested with a start/stop circuit (holding contact, overload contact, E-stop,
+restart after reset), a 3-phase motor behind the contactor, a lamp on a second contact, and a coil that switches
+itself off (reported as never settling). Timers are not simulated yet.
+
+What was planned:
 
 - **Model:** wires and named terminals form a netlist. Each symbol has a simulation role from its shape: source
   (AC/DC source, supply, supply terminals, PSU outputs), switch (breaker, disconnector, fuse), contact (NO, NC,
@@ -52,7 +57,7 @@ Simulates control circuits made from the Control panel (IEC) symbols.
 - **Solver:** join nets through closed contacts. A load is energised when it bridges a live potential and its return
   (L–N, +24V–0V). Energised coils change their contacts. Repeat until nothing changes, and report a circuit that keeps
   flipping (e.g. a contact that switches its own coil off) instead of looping forever.
-- **Interface:** Simulate mode in the toolbar. Click a pushbutton to press it while the mouse is held, click a switch or
+- **Interface:** Simulate mode (Extras → Simulate…). Click a pushbutton to press it while the mouse is held, click a switch or
   E-stop to toggle it. Live wires turn red, energised coils and lamps light up. A step log lists what changed. Leaving
   the mode restores the diagram exactly as it was; simulation never edits the diagram.
 - **Simulation checklist:** before starting, list the diagram's symbols that can be simulated and those that can't
@@ -64,6 +69,11 @@ Simulates control circuits made from the Control panel (IEC) symbols.
   internals). These are drawn as blocks with defined inputs and outputs.
 - Done when: a start/stop circuit with a holding contact, an overload contact and an E-stop behaves correctly in a
   test, including restart after an E-stop reset.
+
+## Next
+
+- **Phase 2 leftovers:** contents sheet, off-sheet connectors (target sheet/zone), cable list.
+- **Simulator extras:** on-delay/off-delay timer symbols, PLC I/O as inputs and outputs that can be forced by hand.
 
 ## Ongoing
 

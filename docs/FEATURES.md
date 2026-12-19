@@ -18,6 +18,7 @@ Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
 | Wire and potential numbers | Extras → Number wires: nets traced through terminals and junctions; supply potentials (L1 … PE, +24V, 0V) named, other nets numbered sheet.n. Stored, so existing numbers stay; Renumber all wires starts over. Shorts between potentials reported. |
 | Terminal plan | File → Terminal plan…: strip, terminal, wire numbers, connected to, sheet. Excel, CSV, copy, insert table. |
 | Legend sheet | File → Legend sheet: a new sheet with every kind of symbol used, drawn, with its name. |
+| Circuit simulator | Extras → Simulate…: a checklist of what can be simulated, then click pushbuttons (held while the mouse is down), E-stops, switches, breakers, fuses and overloads. Coils pull in, contacts change over, motors run, lamps light; live wires turn red, return wires blue, closed contacts green. Reports shorts and circuits that never settle. Symbols it can't simulate are faded. Runs in the browser and never changes the diagram. |
 | Autosave in the browser | IndexedDB, about a second after each change. |
 | My diagrams | Open, rename, duplicate, delete, search, thumbnails. |
 | Version history | Last 10 versions per diagram; restoring keeps the current one. |
@@ -31,7 +32,8 @@ Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
 
 | Feature | Phase | What it does |
 | --- | --- | --- |
-| Circuit simulator | 3 | Simulate control circuits: switch the supply on, press pushbuttons, see coils pull in, contacts change over, lamps light, and live wires coloured. |
+| Contents sheet, off-sheet connectors, cable list | 2 | The rest of the ECD project features. |
+| Timers in the simulator | 3 | On-delay and off-delay timer symbols that the simulator runs. |
 | Symbols from our ECDs | ongoing | Compare our drawings' symbols (e.g. LCP-EX-0101) with the library and add what is missing. Needs the PDF uploaded to this session. |
 | Edit connection points | later | Add, move or delete a symbol's connection points. |
 | Units and ruler, measure tool | later | mm/cm/in display, ruler around the sheet, distance measuring. |

@@ -34,6 +34,7 @@
 		'lteRenumberTags=Renumber tags',
 		'lteXref=Cross-references',
 		'lteNumberWires=Number wires',
+		'lteSimulate=Simulate',
 		'lteRenumberWires=Renumber all wires',
 		'lteOpenFile=Open from computer',
 		'lteNewDiagram=New diagram',
@@ -247,7 +248,7 @@
 
 		this.put('extras', new Menu(mxUtils.bind(this, function (menu, parent)
 		{
-			this.addMenuItems(menu, ['lteSheet', '-', 'lteAutoTags', 'lteRenumberTags', 'lteXref', '-', 'lteNumberWires', 'lteRenumberWires', '-', 'copyConnect', 'collapseExpand', '-', 'editDiagram'], parent);
+			this.addMenuItems(menu, ['lteSimulate', '-', 'lteSheet', '-', 'lteAutoTags', 'lteRenumberTags', 'lteXref', '-', 'lteNumberWires', 'lteRenumberWires', '-', 'copyConnect', 'collapseExpand', '-', 'editDiagram'], parent);
 		})));
 
 		this.put('help', new Menu(mxUtils.bind(this, function (menu, parent)
@@ -1170,6 +1171,554 @@
 		}
 
 		session.changed();
+	}
+
+	// ------------------------------------------------------------------ circuit simulator
+
+	// What each Control panel (IEC) symbol does in a simulation. Terminal names are the symbols' connection points.
+	//   load: energised when its two terminals reach different potentials (L–N, L1–L2, +24V–0V)
+	//   poles: conducting pairs; 'NO' pairs conduct when the device is operated, 'NC' pairs when it is not
+	//   follow: the device is the one with the same tag (a contact of coil -K1); otherwise the symbol is its own device
+	//   act: how a click operates it: 'hold' (pushbutton), 'toggle' (E-stop, selector, breaker, overload trip, fuse)
+	//   start: operated when the simulation starts (breakers and fuses start closed)
+	var SIM = {
+		ac_source: { source: { '1': 'L', '2': 'N' } },
+		coil: { load: ['A1', 'A2'] },
+		indicator_lamp: { load: ['X1', 'X2'] },
+		heater: { load: ['1', '2'] },
+		motor_3_phase: { motor: ['U1', 'V1', 'W1'] },
+		solid_state_relay: { load: ['A1+', 'A2-'], poles: [['1', '2', 'NO']] },
+		phase_monitoring_relay: { phases: ['L1', 'L2', 'L3'], poles: [['11', '14', 'NO'], ['11', '12', 'NC']] },
+		no_contact: { follow: true, poles: [['13', '14', 'NO']] },
+		nc_contact: { follow: true, poles: [['11', '12', 'NC']] },
+		changeover_contact: { follow: true, poles: [['11', '14', 'NO'], ['11', '12', 'NC']] },
+		contactor_no: { follow: true, poles: [['1', '2', 'NO']] },
+		contactor_3p: { follow: true, poles: [['1', '2', 'NO'], ['3', '4', 'NO'], ['5', '6', 'NO']] },
+		circuit_breaker_1p: { act: 'toggle', start: true, poles: [['1', '2', 'NO']] },
+		circuit_breaker_3p: { act: 'toggle', start: true, poles: [['1', '2', 'NO'], ['3', '4', 'NO'], ['5', '6', 'NO']] },
+		motor_protection_breaker_3p: { act: 'toggle', start: true, poles: [['1', '2', 'NO'], ['3', '4', 'NO'], ['5', '6', 'NO']] },
+		disconnector_3p: { act: 'toggle', start: true, poles: [['1', '2', 'NO'], ['3', '4', 'NO'], ['5', '6', 'NO']] },
+		switch_disconnector_fuse_3p: { act: 'toggle', start: true, poles: [['1', '2', 'NO'], ['3', '4', 'NO'], ['5', '6', 'NO']] },
+		fuse: { act: 'toggle', start: true, poles: [['1', '2', 'NO']] },
+		thermal_overload_relay_3p: { act: 'toggle', poles: [['1', '2', 'NC'], ['3', '4', 'NC'], ['5', '6', 'NC']] },
+		pushbutton_no: { act: 'hold', poles: [['13', '14', 'NO']] },
+		pushbutton_nc: { act: 'hold', poles: [['11', '12', 'NC']] },
+		emergency_stop: { act: 'toggle', poles: [['11', '12', 'NC']] },
+		selector_switch_no: { act: 'toggle', poles: [['13', '14', 'NO']] },
+		power_supply_ac_dc: { psu: true },
+		variable_frequency_drive: { poles: [['L1', 'U', 'ALWAYS'], ['L2', 'V', 'ALWAYS'], ['L3', 'W', 'ALWAYS']] }
+	};
+	// Simulated as wiring or sources only.
+	var SIM_PASSIVE = /^(terminal|terminal_strip_6|main_terminals_.*|terminals_24vdc|supply_.*|dc_source|protective_earth|ac_symbol|dc_symbol|surge_protective_device)$/;
+	var LINE = /^(L\d*|L\+|\+\d+(\.\d+)?V)$/i;
+	var RETURN = /^(N|0V|M)$/i;
+
+	function simShape(model, cell)
+	{
+		var shape = parseStyle(model.getStyle(cell)).shape || '';
+		return (shape.indexOf('mxgraph.lte.control.') === 0) ? shape.substring('mxgraph.lte.control.'.length) : null;
+	}
+
+	/** Static description of the whole diagram for simulation: nodes, elements, devices, and the checklist. */
+	function buildCircuit(session)
+	{
+		var c = { nodes: 0, potentials: {}, conductors: [], loads: [], motors: [], phaseRelays: [], psus: [], devices: {},
+			edgeNode: {}, cellInfo: {}, check: { ok: {}, passive: 0, unsupported: {}, orphanContacts: [], looseEnds: 0 } };
+		var potentialNodes = {};
+		var deviceTags = {};
+
+		function device(key, spec, tag)
+		{
+			var d = c.devices[key] = c.devices[key] || { key: key, tag: tag, active: false, act: null, kind: null };
+			if (spec.act != null) { d.act = spec.act; d.active = !!spec.start; d.start = !!spec.start; }
+			if (spec.load != null || spec.motor != null || spec.phases != null) d.kind = 'load';
+			return d;
+		}
+
+		session.eachSheetModel(function (model, si)
+		{
+			var nets = buildNets(model);
+			var nodeOf = {};
+
+			nets.forEach(function (n)
+			{
+				var node = c.nodes++;
+
+				n.edges.forEach(function (e)
+				{
+					c.edgeNode[si + ':' + e.id] = node;
+					if (model.getTerminal(e, true) == null || model.getTerminal(e, false) == null) c.check.looseEnds++;
+				});
+
+				n.ends.forEach(function (end)
+				{
+					var shape = parseStyle(model.getStyle(end.cell)).shape || '';
+					var base = PASS_THROUGH.test(shape) ? terminalBase(end.name) : end.name;
+					nodeOf[end.cell.id + '\u0001' + base] = node;
+
+					// Fixed sources: supplies and supply terminals (a PSU's outputs depend on its input, see below).
+					if (POTENTIAL_SOURCES.test(shape) && !/power_supply_ac_dc$/.test(shape))
+					{
+						var p = potentialName(shape, end.name, end.cell.value);
+						if (p != null) (potentialNodes[p] = potentialNodes[p] || []).push(node);
+					}
+				});
+			});
+
+			function at(cell, name)
+			{
+				var k = cell.id + '\u0001' + name;
+				if (nodeOf[k] == null) nodeOf[k] = c.nodes++;   // unconnected terminal: a node of its own
+				return nodeOf[k];
+			}
+
+			allVertices(model).forEach(function (cell)
+			{
+				var shape = simShape(model, cell);
+				var style = parseStyle(model.getStyle(cell));
+				var key = si + ':' + cell.id;
+
+				if (style.lteLegend == '1' || style.lteSheet == '1' || style.lteBomTable == '1') return;
+
+				if (shape == null)
+				{
+					if (/^mxgraph\.electrical\./.test(style.shape || '')) c.check.unsupported[symbolName(style.shape, style)] = true;
+					return;
+				}
+
+				var spec = SIM[shape];
+
+				if (spec == null)
+				{
+					if (SIM_PASSIVE.test(shape)) c.check.passive++;
+					else c.check.unsupported[symbolName('mxgraph.lte.control.' + shape, style)] = true;
+					return;
+				}
+
+				var tag = tagOf(cell);
+				var own = tag ? tag.toLowerCase() : 'cell:' + key;
+				var devKey = own;
+
+				c.check.ok[symbolName('mxgraph.lte.control.' + shape, style)] = true;
+
+				if (spec.follow)
+				{
+					c.cellInfo[key] = { role: 'contact', device: devKey };
+				}
+				else
+				{
+					var d = device(own, spec, tag || symbolName('mxgraph.lte.control.' + shape, style));
+					deviceTags[own] = true;
+					c.cellInfo[key] = { role: spec.act ? 'switch' : (spec.load || spec.motor || spec.phases) ? 'load' : spec.source ? 'source' : 'other', device: own, act: spec.act };
+					if (spec.act != null) d.cells = (d.cells || []).concat([key]);
+				}
+
+				if (spec.source) Object.keys(spec.source).forEach(function (n) { (potentialNodes[spec.source[n]] = potentialNodes[spec.source[n]] || []).push(at(cell, n)); });
+
+				(spec.poles || []).forEach(function (p)
+				{
+					c.conductors.push({ a: at(cell, p[0]), b: at(cell, p[1]), device: devKey, mode: p[2], cell: key });
+				});
+
+				if (spec.load) c.loads.push({ a: at(cell, spec.load[0]), b: at(cell, spec.load[1]), device: own, cell: key });
+				if (spec.motor) c.motors.push({ nodes: spec.motor.map(function (n) { return at(cell, n); }), device: own, cell: key });
+				if (spec.phases) c.phaseRelays.push({ nodes: spec.phases.map(function (n) { return at(cell, n); }), device: own, cell: key });
+				if (spec.psu)
+				{
+					c.psus.push({ l: at(cell, 'L'), n: at(cell, 'N'), plus: at(cell, '+'), minus: at(cell, '-'), cell: key,
+						plusName: potentialName('mxgraph.lte.control.power_supply_ac_dc', '+', cell.value), minusName: potentialName('mxgraph.lte.control.power_supply_ac_dc', '-', cell.value) });
+					c.cellInfo[key] = { role: 'load', device: own };
+					device(own, { load: true }, tag);
+				}
+			});
+		});
+
+		c.potentialNodes = potentialNodes;
+
+		// Contacts whose tag matches no coil or switch stay in their rest position.
+		Object.keys(c.cellInfo).forEach(function (k)
+		{
+			var info = c.cellInfo[k];
+			if (info.role === 'contact' && c.devices[info.device] == null)
+			{
+				c.devices[info.device] = { key: info.device, tag: info.device, active: false };
+				if (c.check.orphanContacts.indexOf(info.device) < 0) c.check.orphanContacts.push(info.device);
+			}
+		});
+
+		return c;
+	}
+
+	function differentPotentials(A, B)
+	{
+		for (var i = 0; i < A.length; i++)
+		{
+			for (var j = 0; j < B.length; j++)
+			{
+				var a = A[i], b = B[j];
+				if (a === b) continue;
+				if ((LINE.test(a) && (RETURN.test(b) || LINE.test(b))) || (LINE.test(b) && RETURN.test(a))) return true;
+			}
+		}
+
+		return false;
+	}
+
+	/** Solves the circuit from the devices' current states until nothing changes. Returns { comp, pots, shorts, unstable, changes }. */
+	function solveCircuit(c)
+	{
+		var changes = [];
+		var seen = {};
+		var psuOn = {};
+
+		for (var iter = 0; iter < 60; iter++)
+		{
+			var parent = new Array(c.nodes);
+			for (var i = 0; i < c.nodes; i++) parent[i] = i;
+			var find = function (x) { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+			var union = function (a, b) { a = find(a); b = find(b); if (a !== b) parent[a] = b; };
+
+			c.conductors.forEach(function (k)
+			{
+				var d = c.devices[k.device];
+				var on = (k.mode === 'ALWAYS') || (k.mode === 'NO' ? d.active : !d.active);
+				if (on) union(k.a, k.b);
+			});
+
+			var pots = {};
+			var addPot = function (node, name) { var r = find(node); (pots[r] = pots[r] || []); if (pots[r].indexOf(name) < 0) pots[r].push(name); };
+
+			Object.keys(c.potentialNodes).forEach(function (p) { c.potentialNodes[p].forEach(function (n) { addPot(n, p); }); });
+			c.psus.forEach(function (p) { if (psuOn[p.cell]) { addPot(p.plus, p.plusName || 'L+'); addPot(p.minus, p.minusName || 'M'); } });
+
+			var potsOf = function (n) { return pots[find(n)] || []; };
+			var next = {};
+
+			c.loads.forEach(function (l) { next[l.device] = next[l.device] || differentPotentials(potsOf(l.a), potsOf(l.b)); });
+			c.motors.concat(c.phaseRelays).forEach(function (m)
+			{
+				var ph = m.nodes.map(function (n) { return potsOf(n).filter(function (p) { return /^L[123]$/i.test(p); })[0]; });
+				next[m.device] = ph.every(Boolean) && ph[0] !== ph[1] && ph[1] !== ph[2] && ph[0] !== ph[2];
+			});
+
+			var psuNext = {};
+			c.psus.forEach(function (p) { psuNext[p.cell] = differentPotentials(potsOf(p.l), potsOf(p.n)); });
+
+			var changed = false;
+
+			Object.keys(next).forEach(function (k)
+			{
+				var d = c.devices[k];
+				if (d != null && d.act == null && d.active !== next[k])
+				{
+					d.active = next[k];
+					changed = true;
+					changes.push((d.tag || k) + (d.active ? ' on' : ' off'));
+				}
+			});
+
+			Object.keys(psuNext).forEach(function (k) { if (psuOn[k] !== psuNext[k]) { psuOn[k] = psuNext[k]; changed = true; } });
+
+			var sig = Object.keys(c.devices).map(function (k) { return c.devices[k].active ? 1 : 0; }).join('') + JSON.stringify(psuOn);
+
+			if (!changed)
+			{
+				var shorts = [];
+				Object.keys(pots).forEach(function (r)
+				{
+					var ps = pots[r].filter(function (p) { return LINE.test(p) || RETURN.test(p); });
+					var lines = ps.filter(function (p) { return LINE.test(p); });
+					if (lines.length > 1 || (lines.length > 0 && ps.length > lines.length)) shorts.push(ps.join(' + '));
+				});
+
+				return { find: find, pots: pots, shorts: shorts, unstable: false, changes: changes, psuOn: psuOn };
+			}
+
+			if (seen[sig]) return { find: find, pots: pots, shorts: [], unstable: true, changes: changes, psuOn: psuOn };
+			seen[sig] = true;
+		}
+
+		return { find: find, pots: pots, shorts: [], unstable: true, changes: changes, psuOn: psuOn };
+	}
+
+	function Simulator(ui)
+	{
+		this.ui = ui;
+		this.session = ui.lteSession;
+		this.graph = ui.editor.graph;
+		this.circuit = null;
+		this.result = null;
+		this.held = null;
+		this.log = [];
+	}
+
+	Simulator.prototype.start = function (circuit)
+	{
+		var self = this, graph = this.graph;
+
+		this.circuit = circuit;
+		this.wasEnabled = graph.isEnabled();
+		graph.clearSelection();
+		graph.setEnabled(false);
+
+		this.bar = el('div', { className: 'lte-sim-bar', role: 'status' });
+		this.ui.diagramContainer.parentNode.appendChild(this.bar);
+		this.positionBar();
+
+		this.looks = {};
+		this.hadOwnStyle = graph.hasOwnProperty('getCellStyle');
+		this.getCellStyle = graph.getCellStyle;
+		graph.getCellStyle = function (cell)
+		{
+			var style = self.getCellStyle.apply(this, arguments);
+			var look = (cell != null) ? self.looks[cell.id] : null;
+			return (look != null) ? Object.assign({}, style, look) : style;
+		};
+
+		this.onDown = function (evt) { self.pointer(evt, true); };
+		this.onUp = function (evt) { self.pointer(evt, false); };
+		graph.container.addEventListener('mousedown', this.onDown, true);
+		window.addEventListener('mouseup', this.onUp, true);
+
+		var showSheet = this.session.showSheet;
+		this.restoreShowSheet = function () { self.session.showSheet = showSheet; };
+		this.session.showSheet = function () { showSheet.apply(this, arguments); self.paint(); };
+
+		this.note('Simulation started');
+		this.solve();
+	};
+
+	Simulator.prototype.positionBar = function ()
+	{
+		var dc = this.ui.diagramContainer;
+		this.bar.style.left = (dc.offsetLeft + 12) + 'px';
+		this.bar.style.top = (dc.offsetTop + 10) + 'px';
+	};
+
+	Simulator.prototype.stop = function ()
+	{
+		var graph = this.graph;
+
+		graph.container.removeEventListener('mousedown', this.onDown, true);
+		window.removeEventListener('mouseup', this.onUp, true);
+		this.restoreShowSheet();
+		if (this.hadOwnStyle) graph.getCellStyle = this.getCellStyle; else delete graph.getCellStyle;
+		this.looks = {};
+		if (this.bar.parentNode) this.bar.parentNode.removeChild(this.bar);
+		graph.setEnabled(this.wasEnabled);
+		graph.refresh();
+		this.ui.lteSimulator = null;
+	};
+
+	Simulator.prototype.reset = function ()
+	{
+		var devs = this.circuit.devices;
+		Object.keys(devs).forEach(function (k) { devs[k].active = !!devs[k].start; });
+		this.log = [];
+		this.note('Reset');
+		this.solve();
+	};
+
+	Simulator.prototype.note = function (text)
+	{
+		this.log.unshift(text);
+		this.log = this.log.slice(0, 8);
+	};
+
+	Simulator.prototype.cellAt = function (evt)
+	{
+		var graph = this.graph;
+		var pt = mxUtils.convertPoint(graph.container, evt.clientX, evt.clientY);
+		var cell = graph.getCellAt(pt.x, pt.y, null, true, false);
+
+		while (cell != null && !graph.getModel().isVertex(cell)) cell = graph.getModel().getParent(cell);
+
+		return cell;
+	};
+
+	Simulator.prototype.pointer = function (evt, down)
+	{
+		var info, d;
+
+		if (down)
+		{
+			if (evt.button !== 0) return;
+			var cell = this.cellAt(evt);
+			if (cell == null) return;
+
+			info = this.circuit.cellInfo[this.session.sheetIndex + ':' + cell.id];
+			d = (info != null && info.act != null) ? this.circuit.devices[info.device] : null;
+			if (d == null) return;
+
+			evt.preventDefault();
+			evt.stopPropagation();
+
+			if (info.act === 'hold')
+			{
+				d.active = true;
+				this.held = d;
+				this.note((d.tag || '') + ' pressed');
+			}
+			else
+			{
+				d.active = !d.active;
+				this.note((d.tag || '') + (d.start ? (d.active ? ' switched on' : ' switched off') : (d.active ? ' operated' : ' reset')));
+			}
+
+			this.solve();
+		}
+		else if (this.held != null)
+		{
+			this.held.active = false;
+			this.note((this.held.tag || '') + ' released');
+			this.held = null;
+			this.solve();
+		}
+	};
+
+	Simulator.prototype.solve = function ()
+	{
+		var self = this;
+		var r = this.result = solveCircuit(this.circuit);
+
+		r.changes.forEach(function (ch) { self.note(ch); });
+		this.paint();
+		this.renderBar();
+	};
+
+	Simulator.prototype.renderBar = function ()
+	{
+		var self = this, r = this.result;
+		var warn = r.unstable ? 'The circuit keeps switching (it never settles): check for a contact that switches its own coil.' :
+			(r.shorts.length > 0 ? 'Short circuit: ' + r.shorts.join('; ') : '');
+
+		this.bar.innerHTML = '';
+		this.bar.appendChild(el('div', { className: 'lte-sim-head' }, [
+			el('strong', { text: 'Simulation' }),
+			el('span', { className: 'lte-sim-hint', text: 'Click pushbuttons (hold), switches, E-stops, breakers, fuses and overloads to operate them.' }),
+			el('button', { className: 'lte-btn', onclick: function () { self.reset(); } }, ['Reset']),
+			el('button', { className: 'lte-btn lte-btn-primary', onclick: function () { self.stop(); } }, ['Stop'])
+		]));
+
+		if (warn) this.bar.appendChild(el('div', { className: 'lte-sim-warn', text: warn }));
+
+		this.bar.appendChild(el('div', { className: 'lte-sim-log', text: this.log.join(' · ') }));
+	};
+
+	// Whether a symbol is left out of the simulation (drawn faded while simulating).
+	function simUnsupported(model, cell)
+	{
+		var shape = simShape(model, cell);
+		if (shape != null) return SIM[shape] == null && !SIM_PASSIVE.test(shape);
+		return /^mxgraph\.electrical\./.test(parseStyle(model.getStyle(cell)).shape || '');
+	}
+
+	/** Works out how each cell is drawn in the current state: { cellId: style overrides }. The diagram itself is never changed. */
+	Simulator.prototype.paint = function ()
+	{
+		var c = this.circuit, r = this.result, graph = this.graph, model = graph.getModel();
+		var si = this.session.sheetIndex;
+		var looks = this.looks = {};
+
+		if (r == null) return;
+
+		function nodeColor(node)
+		{
+			if (node == null) return null;
+			var ps = r.pots[r.find(node)] || [];
+			if (ps.some(function (p) { return LINE.test(p); })) return '#dc2626';
+			if (ps.some(function (p) { return RETURN.test(p); })) return '#2563eb';
+			return null;
+		}
+
+		Object.keys(model.cells).forEach(function (id)
+		{
+			var cell = model.cells[id];
+
+			if (model.isEdge(cell))
+			{
+				var col = nodeColor(c.edgeNode[si + ':' + id]);
+				if (col != null) looks[id] = { strokeColor: col, strokeWidth: 2 };
+				return;
+			}
+
+			if (!model.isVertex(cell)) return;
+
+			var info = c.cellInfo[si + ':' + id];
+
+			if (info == null)
+			{
+				if (simUnsupported(model, cell)) looks[id] = { opacity: 30, textOpacity: 30 };
+				return;
+			}
+
+			var d = c.devices[info.device];
+			if (d == null || info.role === 'source') return;
+
+			if (info.role === 'load')
+			{
+				if (d.active || r.psuOn[si + ':' + id])
+				{
+					var lamp = /indicator_lamp/.test(model.getStyle(cell));
+					looks[id] = lamp ? { strokeColor: '#d97706', fillColor: '#fde68a', strokeWidth: 2 } : { strokeColor: '#dc2626', fillColor: '#fee2e2', strokeWidth: 2 };
+				}
+				return;
+			}
+
+			// Contacts and switches: green while any of their pairs conducts, grey while open.
+			var conducting = c.conductors.some(function (k)
+			{
+				return k.cell === si + ':' + id && (k.mode === 'ALWAYS' || (k.mode === 'NO' ? d.active : !d.active));
+			});
+
+			looks[id] = { strokeColor: conducting ? '#16a34a' : '#9ca3af', strokeWidth: 2 };
+		});
+
+		graph.refresh();
+	};
+
+	function showSimulationChecklist(ui)
+	{
+		var session = ui.lteSession;
+
+		if (ui.lteSimulator != null) { ui.lteSimulator.stop(); return; }
+
+		var circuit = buildCircuit(session);
+		var ck = circuit.check;
+		var ok = Object.keys(ck.ok).sort(naturalCompare);
+		var no = Object.keys(ck.unsupported).sort(naturalCompare);
+		var pots = Object.keys(circuit.potentialNodes).sort(naturalCompare);
+
+		var items = [
+			el('h3', { text: 'Can be simulated' }),
+			el('p', { text: ok.length > 0 ? ok.join(', ') : 'Nothing yet: use the Control panel (IEC) symbols.' }),
+			el('h3', { text: 'Supplies found' }),
+			el('p', { text: pots.length > 0 ? pots.join(', ') : 'None. Add a supply or supply terminals (L/N, L1–L3, +24V/0V) and wire them up.' })
+		];
+
+		if (no.length > 0) items.push(el('h3', { text: 'Not simulated (greyed out)' }), el('p', { text: no.join(', ') }));
+		if (ck.orphanContacts.length > 0) items.push(el('h3', { text: 'Contacts without a coil or switch' }), el('p', { text: ck.orphanContacts.join(', ') + ' — these stay in their rest position.' }));
+		if (ck.looseEnds > 0) items.push(el('h3', { text: 'Loose wire ends' }), el('p', { text: ck.looseEnds + ' wire' + (ck.looseEnds === 1 ? ' has an end' : 's have ends') + ' not connected to anything.' }));
+
+		var container = el('div', { className: 'lte-dialog lte-sim-check' }, [
+			el('div', { className: 'lte-dialog-head' }, [el('h2', { text: 'Simulation checklist' })]),
+			el('div', { className: 'lte-sim-items' }, items),
+			el('div', { className: 'lte-dialog-foot' }, [
+				el('div', { className: 'lte-usage', text: 'Runs in this browser. The diagram is not changed.' }),
+				el('div', { className: 'lte-actions' }, [
+					el('button', { className: 'lte-btn', onclick: function () { ui.hideDialog(); } }, [mxResources.get('cancel')]),
+					el('button', { className: 'lte-btn lte-btn-primary', onclick: function ()
+					{
+						ui.hideDialog();
+						session.syncSheet();
+						ui.lteSimulator = new Simulator(ui);
+						ui.lteSimulator.start(circuit);
+					} }, ['Start simulation'])
+				])
+			])
+		]);
+
+		ui.showDialog(container, 520, 460, true, true);
 	}
 
 	// ------------------------------------------------------------------ About
@@ -3287,6 +3836,9 @@
 		}
 
 		actions.addAction('lteNumberWires', function () { runNumberWires(false); });
+		var simAction = actions.addAction('lteSimulate...', function () { showSimulationChecklist(ui); }, );
+		simAction.setToggleAction(true);
+		simAction.setSelectedCallback(function () { return ui.lteSimulator != null; });
 		actions.addAction('lteRenumberWires...', function ()
 		{
 			if (mxUtils.confirm('Renumber every wire on every sheet? Printed numbers will no longer match. Undo reverts this sheet; File → Open → History has the diagram as it was.')) runNumberWires(true);
