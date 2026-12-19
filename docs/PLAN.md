@@ -34,8 +34,8 @@ Feature list and status: [FEATURES.md](FEATURES.md).
 
 1. **Multi-sheet projects** — done: sheet tabs, sheet numbers in the title block, BOM and tags across sheets, PDF of all
    sheets, draw.io multi-page files open and save. A contents sheet is still to do.
-2. **Cross-references:** contacts linked to their coil by tag. The coil shows a contact mirror (NO/NC with sheet.zone),
-   each contact shows the coil's sheet.zone. Off-sheet connectors with target sheet.zone.
+2. **Cross-references** — done: contact mirror on the coil (kind and sheet/zone of each contact), coil location on each
+   contact. Off-sheet connectors with target sheet/zone are still to do.
 3. **Wire and potential numbers:** automatic wire numbers per sheet; potentials (L1, L2, L3, N, PE, +24V, 0V) named
    on supply symbols and carried along connected wires.
 4. **Reports:** terminal plan per terminal strip, cable list, legend sheet. Same export choices as the BOM.

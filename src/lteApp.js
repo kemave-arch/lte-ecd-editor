@@ -30,6 +30,7 @@
 		'lteAutoTags=Automatic tags',
 		'lteSheet=Sheet frame and title block',
 		'lteRenumberTags=Renumber tags',
+		'lteXref=Cross-references',
 		'lteOpenFile=Open from computer',
 		'lteNewDiagram=New diagram',
 		'lteAbout=About LTE ECD Editor',
@@ -242,7 +243,7 @@
 
 		this.put('extras', new Menu(mxUtils.bind(this, function (menu, parent)
 		{
-			this.addMenuItems(menu, ['lteSheet', '-', 'lteAutoTags', 'lteRenumberTags', '-', 'copyConnect', 'collapseExpand', '-', 'editDiagram'], parent);
+			this.addMenuItems(menu, ['lteSheet', '-', 'lteAutoTags', 'lteRenumberTags', 'lteXref', '-', 'copyConnect', 'collapseExpand', '-', 'editDiagram'], parent);
 		})));
 
 		this.put('help', new Menu(mxUtils.bind(this, function (menu, parent)
@@ -1101,6 +1102,7 @@
 		}
 
 		this.sheetIndex = i;
+		this.xrefIndex = null;
 		this.graph.refresh();
 		if (this.ui.lteRenderTabs) this.ui.lteRenderTabs();
 	};
@@ -1220,6 +1222,7 @@
 		var s = this.sheets.splice(i, 1)[0];
 		this.sheets.splice(to, 0, s);
 		this.sheetIndex = this.sheets.indexOf(current);
+		this.xrefIndex = null;
 		this.graph.refresh();
 		if (this.ui.lteRenderTabs) this.ui.lteRenderTabs();
 		this.changed();
@@ -2134,6 +2137,139 @@
 		return changes;
 	}
 
+	// ------------------------------------------------------------------ cross-references
+
+	// A device (coil -K1) lists where its contacts are; each contact shows where its device is. Locations are
+	// "sheet/zone", e.g. 2/3B: sheet 2, column 3, row B of the frame (only the sheet number when the sheet has no frame).
+	// Worked out when labels are drawn, never stored, so they are always current and appear in exports too.
+	var XREF_KEY = 'lte-xref';
+	var CONTACT_KIND = {};
+	CONTACT_KIND[shapeStyleName('Contactor 3P')] = '3P';
+	CONTACT_KIND[shapeStyleName('Contactor NO')] = 'NO';
+	CONTACT_KIND[shapeStyleName('NO Contact')] = 'NO';
+	CONTACT_KIND[shapeStyleName('NC Contact')] = 'NC';
+	CONTACT_KIND[shapeStyleName('Changeover Contact')] = 'CO';
+
+	function xrefOn()
+	{
+		try { return localStorage.getItem(XREF_KEY) !== '0'; } catch (e) { return true; }
+	}
+
+	// Zone of point (x, y) on a frame of the given size: [column number, row letter], as buildSheet draws them.
+	function zoneAt(frame, x, y)
+	{
+		var fmt = sheetFormat(frame.size, frame.orientation);
+		var M = 10 * MM, Z = 5 * MM;
+		var innerW = fmt.width - 2 * (M + Z), innerH = fmt.height - 2 * (M + Z);
+		var cols = Math.max(2, Math.round(innerW / (50 * MM) / 2) * 2);
+		var rows = Math.max(2, Math.round(innerH / (50 * MM) / 2) * 2);
+		var col = Math.min(cols - 1, Math.max(0, Math.floor((x - frame.x - M - Z) / (innerW / cols))));
+		var row = Math.min(rows - 1, Math.max(0, Math.floor((y - frame.y - M - Z) / (innerH / rows))));
+
+		return (col + 1) + String.fromCharCode(65 + row);
+	}
+
+	// Devices and contacts on one sheet: [{ tag, kind ('device' or NO/NC/CO/3P), zone }].
+	function xrefEntries(model)
+	{
+		var frame = null;
+		var parent = model.getChildAt(model.getRoot(), 0);
+
+		for (var i = 0; parent != null && i < model.getChildCount(parent); i++)
+		{
+			var c = model.getChildAt(parent, i);
+
+			if (parseStyle(model.getStyle(c)).lteSheet == '1' && mxUtils.isNode(c.value))
+			{
+				var g = model.getGeometry(c);
+				frame = { size: c.value.getAttribute('size'), orientation: c.value.getAttribute('orientation'), x: g ? g.x : 0, y: g ? g.y : 0 };
+			}
+		}
+
+		var out = [];
+
+		allVertices(model).forEach(function (c)
+		{
+			var tag = tagOf(c);
+			if (!tag) return;
+
+			var x = 0, y = 0, geo = model.getGeometry(c);
+			for (var p = c; p != null && model.isVertex(p); p = model.getParent(p))
+			{
+				var pg = model.getGeometry(p);
+				if (pg != null && !pg.relative) { x += pg.x; y += pg.y; }
+			}
+			if (geo != null) { x += geo.width / 2; y += geo.height / 2; }
+
+			out.push({ tag: tag.toLowerCase(), kind: CONTACT_KIND[parseStyle(c.style).shape] || 'device', zone: (frame != null) ? zoneAt(frame, x, y) : '', id: c.id });
+		});
+
+		return out;
+	}
+
+	var xrefCache = {};   // sheet id → { xml, entries }
+
+	/** { tag → { devices: [loc], contacts: [{kind, loc}] } } over all sheets. Rebuilt lazily after a change. */
+	Session.prototype.xref = function ()
+	{
+		if (this.xrefIndex != null) return this.xrefIndex;
+
+		var index = {};
+		var self = this;
+
+		this.sheets.forEach(function (sheet, i)
+		{
+			var entries;
+
+			if (i === self.sheetIndex) entries = xrefEntries(self.graph.getModel());
+			else if (sheet.xml == null) entries = [];
+			else
+			{
+				var hit = xrefCache[sheet.id];
+				if (hit == null || hit.xml !== sheet.xml) hit = xrefCache[sheet.id] = { xml: sheet.xml, entries: xrefEntries(decodeModel(sheet.xml).model) };
+				entries = hit.entries;
+			}
+
+			entries.forEach(function (e)
+			{
+				var t = index[e.tag] = index[e.tag] || { devices: [], contacts: [] };
+				var loc = (i + 1) + (e.zone ? '/' + e.zone : '');
+
+				if (e.kind === 'device') t.devices.push({ loc: loc, sheet: i, id: e.id });
+				else t.contacts.push({ kind: e.kind, loc: loc, sheet: i, id: e.id });
+			});
+		});
+
+		this.xrefIndex = index;
+
+		return index;
+	};
+
+	function xrefLabel(session, cell, label)
+	{
+		var tag = tagOf(cell);
+		if (!tag || !xrefOn()) return label;
+
+		var t = session.xref()[tag.toLowerCase()];
+		if (t == null) return label;
+
+		var kind = CONTACT_KIND[parseStyle(cell.style).shape];
+		var css = 'font-size:8px;line-height:1.25;color:#1d4ed8;font-family:monospace;';
+
+		if (kind != null)
+		{
+			// A contact: where its device is (first one, if the tag is used twice).
+			if (t.devices.length === 0) return label;
+			return label + '<div style="' + css + '">\u2192 ' + escapeHtml(t.devices[0].loc) + '</div>';
+		}
+
+		// A device: its contacts, one per line.
+		if (t.contacts.length === 0) return label;
+
+		return label + '<div style="' + css + 'border-top:1px solid #93c5fd;margin-top:2px;padding-top:1px">' +
+			t.contacts.map(function (c) { return escapeHtml(c.kind + ' ' + c.loc); }).join('<br>') + '</div>';
+	}
+
 	// ------------------------------------------------------------------ bill of materials
 
 	// Symbols that are marks, not parts.
@@ -2630,8 +2766,39 @@
 				label = label.split(SHEET_TOKEN).join((session.sheetIndex + 1) + ' / ' + session.sheets.length);
 			}
 
+			if (typeof label === 'string' && this.isHtmlLabel(cell)) label = xrefLabel(session, cell, label);
+
 			return label;
 		};
+
+		// Cross-references: after a change, redraw labels if any reference moved.
+		var xrefTimer = null, xrefLast = '';
+
+		function xrefSignature()
+		{
+			session.xrefIndex = null;
+			return JSON.stringify(session.xref(), function (k, v) { return (k === 'id') ? undefined : v; });
+		}
+
+		graph0.getModel().addListener(mxEvent.CHANGE, function ()
+		{
+			session.xrefIndex = null;
+			if (xrefTimer != null) clearTimeout(xrefTimer);
+			xrefTimer = setTimeout(function ()
+			{
+				xrefTimer = null;
+				var sig = xrefSignature();
+				if (sig !== xrefLast) { xrefLast = sig; graph0.refresh(); }
+			}, 250);
+		});
+
+		var xrefAction = actions.addAction('lteXref', function ()
+		{
+			try { localStorage.setItem(XREF_KEY, xrefOn() ? '0' : '1'); } catch (e) { }
+			graph0.refresh();
+		});
+		xrefAction.setToggleAction(true);
+		xrefAction.setSelectedCallback(xrefOn);
 
 		// Sheet frame: in the Extras menu; locked, never selected; double-click the title block to edit it.
 		actions.addAction('lteSheet...', function () { showSheetDialog(ui); });

@@ -43,6 +43,9 @@ To host it for the team, copy the folder to any static web host or internal web 
   title block. Double-click a tab to rename it; right-click for duplicate, move and delete. Leave "Sheet" empty in the
   title block to number sheets automatically (3 / 74). Tags, Renumber tags and the bill of materials cover all sheets.
   PDF export can put every sheet on its own page. Multi-page draw.io files open with all their pages.
+- **Cross-references:** a coil lists where its contacts are (NO 2/3B: sheet 2, zone 3B of the frame) and each contact
+  shows where its coil is (→ 1/2D). They follow the tag, on any sheet, update as you move things, and appear in exports.
+  Extras → Cross-references turns them off.
 - **Autosave:** every change is stored about a second later. The status in the menu bar shows "All changes saved".
 - **My diagrams** (File → Open): open, rename, duplicate, delete, search, and see each diagram's version history.
   The last 10 versions are kept, and restoring one keeps the current version.

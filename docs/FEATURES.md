@@ -14,6 +14,7 @@ Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
 | Automatic tags | New, pasted or duplicated symbols get the next free tag (-K2, -X1:3 …). Contacts keep their device's tag and follow it when copied with it. Extras → Renumber tags (column by column, one undo step). Can be turned off in Extras. |
 | Sheet frame and title block | Extras → Sheet frame and title block…: A4–A0, portrait or landscape, zone markers (1, 2 … across, A, B … down), title block (company, project, customer, drawing title and number, revision, sheet, date, drawn, checked, approved). Sets the page size. Locked; double-click the title block to edit. |
 | Sheets | Tabs under the drawing; + adds a sheet with the same frame; rename, duplicate, move, delete. Automatic sheet number in the title block (3 / 74). Tags, Renumber tags and the BOM (with a Sheet column) cover all sheets. PDF export of all sheets. Stored as a draw.io multi-page file. |
+| Cross-references | A coil lists its contacts with sheet/zone (NO 2/3B); each contact shows where its coil is (→ 1/2D). Linked by tag across sheets, always current, shown in exports. Extras → Cross-references turns them off. |
 | Autosave in the browser | IndexedDB, about a second after each change. |
 | My diagrams | Open, rename, duplicate, delete, search, thumbnails. |
 | Version history | Last 10 versions per diagram; restoring keeps the current one. |
@@ -27,7 +28,6 @@ Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
 
 | Feature | Phase | What it does |
 | --- | --- | --- |
-| Cross-references | 2 | Coil -K1 shows where its contacts are (sheet/zone), contacts show where the coil is. Off-sheet arrows for wires that continue on another sheet. |
 | Wire and potential numbers | 2 | Number wires automatically. Potentials (L1, N, +24V, 0V) carried across sheets. |
 | Terminal plan | 2 | Terminal strip report: terminal, wire in, wire out, destination. |
 | Legend sheet | 2 | Every symbol used, drawn, with its name. |
