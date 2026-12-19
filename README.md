@@ -46,6 +46,10 @@ To host it for the team, copy the folder to any static web host or internal web 
 - **Cross-references:** a coil lists where its contacts are (NO 2/3B: sheet 2, zone 3B of the frame) and each contact
   shows where its coil is (→ 1/2D). They follow the tag, on any sheet, update as you move things, and appear in exports.
   Extras → Cross-references turns them off.
+- **Wire numbers:** Extras → Number wires follows every connection (through terminals and wire junctions). Wires fed by
+  a supply terminal take its potential (L1, L2, L3, N, PE, L, +24V, 0V); the others get sheet.number (1.1, 1.2 …).
+  Numbers are stored, so running it again only numbers new wires; Renumber all wires starts over. A wire that joins
+  two potentials (a short) is reported.
 - **Autosave:** every change is stored about a second later. The status in the menu bar shows "All changes saved".
 - **My diagrams** (File → Open): open, rename, duplicate, delete, search, and see each diagram's version history.
   The last 10 versions are kept, and restoring one keeps the current version.

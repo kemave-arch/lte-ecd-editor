@@ -36,8 +36,9 @@ Feature list and status: [FEATURES.md](FEATURES.md).
    sheets, draw.io multi-page files open and save. A contents sheet is still to do.
 2. **Cross-references** — done: contact mirror on the coil (kind and sheet/zone of each contact), coil location on each
    contact. Off-sheet connectors with target sheet/zone are still to do.
-3. **Wire and potential numbers:** automatic wire numbers per sheet; potentials (L1, L2, L3, N, PE, +24V, 0V) named
-   on supply symbols and carried along connected wires.
+3. **Wire and potential numbers** — done: nets traced through named terminals, terminal blocks and junctions; potentials
+   from supply terminals; sheet.n numbers kept once given; shorts between potentials reported. The same net tracing will
+   drive the simulator.
 4. **Reports:** terminal plan per terminal strip, cable list, legend sheet. Same export choices as the BOM.
 
 ## Phase 3 — circuit simulator

@@ -31,6 +31,8 @@
 		'lteSheet=Sheet frame and title block',
 		'lteRenumberTags=Renumber tags',
 		'lteXref=Cross-references',
+		'lteNumberWires=Number wires',
+		'lteRenumberWires=Renumber all wires',
 		'lteOpenFile=Open from computer',
 		'lteNewDiagram=New diagram',
 		'lteAbout=About LTE ECD Editor',
@@ -243,7 +245,7 @@
 
 		this.put('extras', new Menu(mxUtils.bind(this, function (menu, parent)
 		{
-			this.addMenuItems(menu, ['lteSheet', '-', 'lteAutoTags', 'lteRenumberTags', 'lteXref', '-', 'copyConnect', 'collapseExpand', '-', 'editDiagram'], parent);
+			this.addMenuItems(menu, ['lteSheet', '-', 'lteAutoTags', 'lteRenumberTags', 'lteXref', '-', 'lteNumberWires', 'lteRenumberWires', '-', 'copyConnect', 'collapseExpand', '-', 'editDiagram'], parent);
 		})));
 
 		this.put('help', new Menu(mxUtils.bind(this, function (menu, parent)
@@ -2270,6 +2272,252 @@
 			t.contacts.map(function (c) { return escapeHtml(c.kind + ' ' + c.loc); }).join('<br>') + '</div>';
 	}
 
+	// ------------------------------------------------------------------ nets, wire and potential numbers
+
+	// Terminal shapes: the two sides of a terminal ("L1 in" and "L1", "3 in" and "3 out", "in" and "out") are one net.
+	var PASS_THROUGH = /(^|\.)(terminal|terminal_strip_6|main_terminals_3ph_n_pe|main_terminals_3ph_pe|main_terminals_1ph_n_pe|terminals_24vdc)$/;
+	// Supplies: their named terminals are potentials.
+	var POTENTIAL_SOURCES = /(^|\.)(supply_3_phase_n_pe|supply_1_phase_n_pe|main_terminals_3ph_n_pe|main_terminals_3ph_pe|main_terminals_1ph_n_pe|terminals_24vdc|power_supply_ac_dc|dc_source)$/;
+
+	function terminalBase(name)
+	{
+		return String(name).replace(/\s*(in|out)$/i, '').trim() || 'io';
+	}
+
+	function potentialName(shape, name, value)
+	{
+		if (/power_supply_ac_dc$|dc_source$/.test(shape))
+		{
+			if (name !== '+' && name !== '-') return null;   // the PSU's L/N inputs belong to the AC side
+			var v = mxUtils.isNode(value) ? String(value.getAttribute('voltage') || '') : '';
+			var m = /(\d+(?:[.,]\d+)?)\s*V\s*DC/i.exec(v) || /(\d+(?:[.,]\d+)?)\s*V\b(?![^/]*AC)/i.exec(v.split('/').pop());
+			return (name === '+') ? (m != null ? '+' + m[1] + 'V' : 'L+') : (m != null ? '0V' : 'M');
+		}
+
+		return terminalBase(name);
+	}
+
+	// Name of the connection point an edge end is attached to, from the edge's exit/entry point and the shape's stencil.
+	function constraintName(model, edge, vertex, source)
+	{
+		var es = parseStyle(model.getStyle(edge));
+		var x = es[source ? 'exitX' : 'entryX'], y = es[source ? 'exitY' : 'entryY'];
+
+		if (x == null || y == null) return '*';
+
+		var shape = parseStyle(model.getStyle(vertex)).shape;
+		var stencil = (shape != null) ? mxStencilRegistry.getStencil(shape) : null;
+		var best = null, bestD = Infinity;
+
+		if (stencil != null && stencil.constraints != null)
+		{
+			stencil.constraints.forEach(function (c)
+			{
+				var d = Math.pow(c.point.x - x, 2) + Math.pow(c.point.y - y, 2);
+				if (d < bestD) { bestD = d; best = c.name; }
+			});
+		}
+
+		return (best != null && bestD < 0.01) ? best : (Number(x).toFixed(3) + ',' + Number(y).toFixed(3));
+	}
+
+	/**
+	 * Nets of one sheet: [{ edges: [edge], potentials: [name], ends: [{ cell, name }], pos: [x, y] }]. Edges meet at the
+	 * same connection point of a shape, at another edge, or through a terminal.
+	 */
+	function buildNets(model)
+	{
+		var parent = {};
+
+		function find(k)
+		{
+			while (parent[k] != null && parent[k] !== k) { parent[k] = parent[parent[k]] || parent[k]; k = parent[k]; }
+			if (parent[k] == null) parent[k] = k;
+			return k;
+		}
+
+		function union(a, b) { var ra = find(a), rb = find(b); if (ra !== rb) parent[ra] = rb; }
+
+		var edges = [], ends = {}, potentials = {};
+		var cells = model.cells || {};
+
+		Object.keys(cells).forEach(function (id)
+		{
+			var c = cells[id];
+
+			if (model.isEdge(c))
+			{
+				edges.push(c);
+				find('E:' + c.id);
+
+				[true, false].forEach(function (src)
+				{
+					var t = model.getTerminal(c, src);
+					var key;
+
+					if (t == null) key = 'D:' + c.id + (src ? ':s' : ':t');
+					else if (model.isEdge(t)) key = 'E:' + t.id;
+					else
+					{
+						var name = constraintName(model, c, t, src);
+						var shape = parseStyle(model.getStyle(t)).shape || '';
+						var base = PASS_THROUGH.test(shape) ? terminalBase(name) : name;
+						key = 'V:' + t.id + ':' + base;
+						(ends[key] = ends[key] || { cell: t, name: name });
+
+						if (POTENTIAL_SOURCES.test(shape))
+						{
+							var p = potentialName(shape, name, t.value);
+							if (p != null) potentials[key] = p;
+						}
+					}
+
+					union('E:' + c.id, key);
+				});
+			}
+		});
+
+		var nets = {};
+
+		edges.forEach(function (e)
+		{
+			var r = find('E:' + e.id);
+			var net = nets[r] = nets[r] || { edges: [], potentials: [], ends: [], pos: [Infinity, Infinity] };
+			net.edges.push(e);
+
+			var g = model.getGeometry(e);
+			var pts = [];
+			if (g != null)
+			{
+				if (g.sourcePoint) pts.push(g.sourcePoint);
+				if (g.targetPoint) pts.push(g.targetPoint);
+				(g.points || []).forEach(function (pt) { pts.push(pt); });
+			}
+
+			[model.getTerminal(e, true), model.getTerminal(e, false)].forEach(function (t)
+			{
+				if (t != null && model.isVertex(t))
+				{
+					var tg = model.getGeometry(t);
+					if (tg != null) pts.push(new mxPoint(tg.x + tg.width / 2, tg.y + tg.height / 2));
+				}
+			});
+
+			pts.forEach(function (pt)
+			{
+				if (pt.x < net.pos[0] - 20 || (Math.abs(pt.x - net.pos[0]) <= 20 && pt.y < net.pos[1])) net.pos = [pt.x, pt.y];
+			});
+		});
+
+		Object.keys(ends).forEach(function (k)
+		{
+			var net = nets[find(k)];
+			if (net == null) return;
+			net.ends.push(ends[k]);
+			if (potentials[k] != null && net.potentials.indexOf(potentials[k]) < 0) net.potentials.push(potentials[k]);
+		});
+
+		return Object.keys(nets).map(function (k) { return nets[k]; });
+	}
+
+	function wireOf(edge)
+	{
+		return mxUtils.isNode(edge.value) ? (edge.value.getAttribute('wireNo') || '') : '';
+	}
+
+	function withWire(edge, no)
+	{
+		var v = edge.value;
+		var next = mxUtils.isNode(v) ? v.cloneNode(true) : mxUtils.createXmlDocument().createElement('object');
+
+		if (!mxUtils.isNode(v) && v != null && String(v) !== '' && next.getAttribute('note') == null) next.setAttribute('note', String(v));
+		next.setAttribute('wireNo', no);
+		next.setAttribute('label', no);
+
+		return next;
+	}
+
+	/**
+	 * Numbers the wires of every sheet. A net fed by a supply terminal takes its potential's name (L1, N, +24V ...); other
+	 * nets get "sheet.n" in reading order (by column, then top to bottom). Unless renumber is set, wires that have a number
+	 * keep it and new wires of their net take it too. Returns { wires, shorts: ["L1 + L2 on sheet 1", ...] }.
+	 */
+	function numberWires(session, renumber)
+	{
+		var liveModel = session.graph.getModel();
+		var result = { wires: 0, shorts: [] };
+		var touched = [];
+
+		liveModel.beginUpdate();
+		try
+		{
+			session.eachSheetModel(function (model, i, sheet, node)
+			{
+				var nets = buildNets(model);
+				var sheetNo = i + 1;
+				var used = {}, next = 1;
+				var changed = false;
+
+				function setWire(e, no)
+				{
+					if (wireOf(e) === no) return;
+
+					var style = model.getStyle(e) || '';
+					if (!/(^|;)labelBackgroundColor=/.test(style)) style = mxUtils.setStyle(style, 'labelBackgroundColor', '#ffffff');
+					if (!/(^|;)fontSize=/.test(style)) style = mxUtils.setStyle(style, 'fontSize', '9');
+
+					if (model === liveModel) { model.setValue(e, withWire(e, no)); model.setStyle(e, style); }
+					else { e.value = withWire(e, no); e.style = style; }
+					result.wires++;
+					changed = true;
+				}
+
+				nets.sort(function (a, b) { return (Math.round(a.pos[0] / 40) - Math.round(b.pos[0] / 40)) || (a.pos[1] - b.pos[1]); });
+
+				if (!renumber)
+				{
+					nets.forEach(function (n)
+					{
+						n.edges.forEach(function (e)
+						{
+							var m = new RegExp('^' + sheetNo + '\\.(\\d+)$').exec(wireOf(e));
+							if (m != null) { used[m[1]] = true; next = Math.max(next, parseInt(m[1], 10) + 1); }
+						});
+					});
+				}
+
+				nets.forEach(function (n)
+				{
+					var no;
+
+					if (n.potentials.length > 0)
+					{
+						no = n.potentials.join('/');
+						if (n.potentials.length > 1) result.shorts.push(n.potentials.join(' + ') + ' on sheet ' + sheetNo);
+					}
+					else
+					{
+						var keep = renumber ? null : n.edges.map(wireOf).filter(function (w) { return new RegExp('^' + sheetNo + '\\.\\d+$').test(w); })[0];
+						no = keep || (sheetNo + '.' + (next++));
+					}
+
+					n.edges.forEach(function (e) { setWire(e, no); });
+				});
+
+				if (changed && node != null) touched.push({ sheet: sheet, model: model, node: node });
+			});
+		}
+		finally
+		{
+			liveModel.endUpdate();
+		}
+
+		touched.forEach(function (t) { t.sheet.xml = encodeModel(t.model, t.node); });
+		if (touched.length > 0) session.changed();
+
+		return result;
+	}
+
 	// ------------------------------------------------------------------ bill of materials
 
 	// Symbols that are marks, not parts.
@@ -2790,6 +3038,28 @@
 				var sig = xrefSignature();
 				if (sig !== xrefLast) { xrefLast = sig; graph0.refresh(); }
 			}, 250);
+		});
+
+		function runNumberWires(renumber)
+		{
+			session.flush().catch(function () { }).then(function ()
+			{
+				var r = numberWires(session, renumber);
+				var msg = (r.wires === 0) ? 'Wire numbers already up to date' : r.wires + ' wire' + (r.wires === 1 ? '' : 's') + ' numbered';
+
+				if (r.shorts.length > 0)
+				{
+					mxUtils.alert('Check these nets: they connect different potentials, which would be a short circuit.\n\n' + r.shorts.join('\n'));
+				}
+
+				session.status(msg);
+			});
+		}
+
+		actions.addAction('lteNumberWires', function () { runNumberWires(false); });
+		actions.addAction('lteRenumberWires...', function ()
+		{
+			if (mxUtils.confirm('Renumber every wire on every sheet? Printed numbers will no longer match. Undo reverts this sheet; File → Open → History has the diagram as it was.')) runNumberWires(true);
 		});
 
 		var xrefAction = actions.addAction('lteXref', function ()
