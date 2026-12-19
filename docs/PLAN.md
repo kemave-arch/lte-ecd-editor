@@ -54,6 +54,11 @@ Simulates control circuits made from the Control panel (IEC) symbols.
 - **Interface:** Simulate mode in the toolbar. Click a pushbutton to press it while the mouse is held, click a switch or
   E-stop to toggle it. Live wires turn red, energised coils and lamps light up. A step log lists what changed. Leaving
   the mode restores the diagram exactly as it was; simulation never edits the diagram.
+- **Simulation checklist:** before starting, list the diagram's symbols that can be simulated and those that can't
+  (unknown shapes, contacts whose tag matches no coil, loose wire ends). Symbols that can't be simulated are greyed out
+  during simulation.
+- **Runs in the browser:** the circuit never leaves the computer. (A reference simulator we looked at sends the circuit to
+  its server and shows back a picture; ours stays offline and interactive.)
 - **Not covered:** current, voltage drop, timing other than simple on/off-delay timers, power electronics (VFD, SSR
   internals). These are drawn as blocks with defined inputs and outputs.
 - Done when: a start/stop circuit with a holding contact, an overload contact and an E-stop behaves correctly in a
