@@ -33,9 +33,9 @@ Feature list and status: [FEATURES.md](FEATURES.md).
 ## Phase 2 — ECD projects (mostly done; leftovers below)
 
 1. **Multi-sheet projects** — done: sheet tabs, sheet numbers in the title block, BOM and tags across sheets, PDF of all
-   sheets, draw.io multi-page files open and save. A contents sheet is still to do.
+   sheets, draw.io multi-page files open and save. Contents sheet done (File → Contents sheet).
 2. **Cross-references** — done: contact mirror on the coil (kind and sheet/zone of each contact), coil location on each
-   contact. Off-sheet connectors with target sheet/zone are still to do.
+   contact. Off-sheet connectors done: same name = same wire; each shows where the others are, and wire numbers, potentials and the simulator follow them.
 3. **Wire and potential numbers** — done: nets traced through named terminals, terminal blocks and junctions; potentials
    from supply terminals; sheet.n numbers kept once given; shorts between potentials reported. The same net tracing will
    drive the simulator.
@@ -72,7 +72,7 @@ What was planned:
 
 ## Next
 
-- **Phase 2 leftovers:** contents sheet, off-sheet connectors (target sheet/zone), cable list.
+- **Phase 2 leftover:** cable list (needs cables as objects).
 - **Simulator extras:** on-delay/off-delay timer symbols, PLC I/O as inputs and outputs that can be forced by hand.
 
 ## Ongoing

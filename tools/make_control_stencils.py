@@ -341,6 +341,12 @@ for i in range(6):
     s.con('%d in' % (i + 1), x, 0); s.con('%d out' % (i + 1), x, 30)
 s.path([(0, 6), (0, 24)], [(95, 6), (95, 24)])
 
+# Off-sheet connector (interruption point): the wire continues at the connector with the same name on another sheet.
+s = add(Shape('Off Sheet Connector', 24, 30))
+s.path([(12, 0), (12, 10)])
+s.path([(2, 10), (22, 10), (22, 21), (12, 30), (2, 21)], fill=True)
+s.con('1', 12, 0)
+
 # ---------------------------------------------------------------- devices drawn as blocks
 s = add(Shape('Variable Frequency Drive', 60, 84))
 s.rect(0, 12, 60, 60)

@@ -35,6 +35,7 @@
 		'lteXref=Cross-references',
 		'lteNumberWires=Number wires',
 		'lteSimulate=Simulate',
+		'lteContents=Contents sheet',
 		'lteRenumberWires=Renumber all wires',
 		'lteOpenFile=Open from computer',
 		'lteNewDiagram=New diagram',
@@ -243,7 +244,7 @@
 		this.put('file', new Menu(mxUtils.bind(this, function (menu, parent)
 		{
 			this.addMenuItems(menu, ['new', 'open', 'lteOpenFile', '-', 'save', 'saveAs', '-', 'import', 'export',
-				'-', 'lteBom', 'lteTerminalPlan', 'lteLegend', '-', 'lteBackup', 'lteRestore', '-', 'pageSetup', 'print'], parent);
+				'-', 'lteBom', 'lteTerminalPlan', 'lteLegend', 'lteContents', '-', 'lteBackup', 'lteRestore', '-', 'pageSetup', 'print'], parent);
 		})));
 
 		this.put('extras', new Menu(mxUtils.bind(this, function (menu, parent)
@@ -1097,6 +1098,79 @@
 	}
 
 	/** A new sheet named "Legend" with every kind of symbol used in the diagram, drawn, with its name. */
+	// ------------------------------------------------------------------ contents sheet
+
+	var CONTENTS_COLUMNS = [
+		['sheet', 'Sheet', 50], ['name', 'Name', 170], ['title', 'Drawing title', 230], ['drawingNo', 'Drawing number', 130],
+		['revision', 'Rev.', 40], ['date', 'Date', 80]
+	];
+
+	// The frame's title block data on one sheet, or null.
+	function frameData(model)
+	{
+		var layer = model.getChildAt(model.getRoot(), 0);
+
+		for (var i = 0; layer != null && i < model.getChildCount(layer); i++)
+		{
+			var c = model.getChildAt(layer, i);
+			if (parseStyle(model.getStyle(c)).lteSheet == '1' && mxUtils.isNode(c.value)) return c.value;
+		}
+
+		return null;
+	}
+
+	/** File → Contents sheet: a first sheet listing every sheet with its title block data. Run again to update it. */
+	function insertContents(ui)
+	{
+		var session = ui.lteSession;
+		var graph = session.graph, model = graph.getModel();
+		var NAME = 'Contents';
+
+		if (graph.isEditing()) graph.stopEditing();
+		session.syncSheet();
+
+		var at = -1;
+		session.sheets.forEach(function (sh, i) { if (at < 0 && String(sh.name).toLowerCase() === NAME.toLowerCase()) at = i; });
+
+		if (at >= 0)
+		{
+			session.switchSheet(at);
+			session.moveSheet(at, 0);
+		}
+		else
+		{
+			session.switchSheet(0);
+			session.addSheet();
+			session.sheets[session.sheetIndex].name = NAME;
+			session.moveSheet(session.sheetIndex, 0);
+		}
+
+		var rows = [];
+
+		session.eachSheetModel(function (m, i, sheet)
+		{
+			var f = frameData(m);
+			var get = function (k) { return (f != null) ? String(f.getAttribute(k) || '') : ''; };
+			rows.push({ sheet: String(i + 1), name: sheet.name || '', title: (i === 0) ? NAME : get('title'), drawingNo: get('drawingNo'), revision: get('revision'), date: get('date') });
+		});
+
+		var frame = findSheet(graph);
+		var old = model.getChildren(graph.getDefaultParent()).filter(function (c) { return parseStyle(model.getStyle(c)).lteContents == '1'; });
+
+		model.beginUpdate();
+		try
+		{
+			graph.removeCells(old, true);
+			insertBomTable(graph, rows, 'Contents', CONTENTS_COLUMNS, { x: frame ? 70 : 20, y: frame ? 70 : 20, style: 'lteContents=1;' });
+		}
+		finally
+		{
+			model.endUpdate();
+		}
+
+		if (ui.lteRenderTabs) ui.lteRenderTabs();
+	}
+
 	function insertLegend(ui)
 	{
 		var session = ui.lteSession;
@@ -1225,6 +1299,7 @@
 		var c = { nodes: 0, potentials: {}, conductors: [], loads: [], motors: [], phaseRelays: [], psus: [], devices: {},
 			edgeNode: {}, cellInfo: {}, check: { ok: {}, passive: 0, unsupported: {}, orphanContacts: [], looseEnds: 0 } };
 		var potentialNodes = {};
+		var linkNodes = {};
 		var deviceTags = {};
 
 		function device(key, spec, tag)
@@ -1280,6 +1355,13 @@
 
 				if (style.lteLegend == '1' || style.lteSheet == '1' || style.lteBomTable == '1') return;
 
+				if (shape === 'off_sheet_connector')
+				{
+					if (tagOf(cell)) (linkNodes[tagOf(cell).toLowerCase()] = linkNodes[tagOf(cell).toLowerCase()] || []).push(at(cell, '1'));
+					c.check.passive++;
+					return;
+				}
+
 				if (shape == null)
 				{
 					if (/^mxgraph\.electrical\./.test(style.shape || '')) c.check.unsupported[symbolName(style.shape, style)] = true;
@@ -1334,6 +1416,13 @@
 		});
 
 		c.potentialNodes = potentialNodes;
+
+		// Off-sheet connectors with the same name are one conductor.
+		Object.keys(linkNodes).forEach(function (name)
+		{
+			var ns = linkNodes[name];
+			for (var i = 1; i < ns.length; i++) c.conductors.push({ a: ns[0], b: ns[i], mode: 'ALWAYS' });
+		});
 
 		// Contacts whose tag matches no coil or switch stay in their rest position.
 		Object.keys(c.cellInfo).forEach(function (k)
@@ -2157,6 +2246,7 @@
 		['Motor 3 Phase', 66, 62, 'Motor 3~', 'motor three phase induction', { tag: '-M1', voltage: '400 V', frequency: '50 Hz', power: '0.75 kW' }],
 		['Terminal', 10, 30, 'Terminal', 'terminal', { tag: '-X1:1' }],
 		['Terminal Strip 6', 95, 30, 'Terminal strip', 'terminal strip block', { tag: '-X1' }],
+		['Off Sheet Connector', 24, 30, 'Off-sheet connector', 'off sheet page connector interruption point continuation link arrow', { tag: 'A1' }],
 		['Variable Frequency Drive', 60, 84, 'Frequency drive (VFD)', 'vfd variable frequency drive inverter', { tag: '-U1', voltage: '400 V', frequency: '50 Hz', power: '7.5 kW' }],
 		['Power Supply AC DC', 50, 60, 'Power supply AC/DC', 'power supply psu 24v dc', { tag: '-G1', voltage: '230 V AC / 24 V DC', current: '5 A' }],
 		['Solid State Relay', 55, 60, 'Solid state relay', 'ssr solid state relay', { tag: '-K1', current: '25 A', coilVoltage: '24 V DC' }],
@@ -2709,6 +2799,20 @@
 		return CONTACT_SHAPES.indexOf(parseStyle(cell.style).shape) >= 0;
 	}
 
+	// Off-sheet connectors: their tag is the name of the link (both ends share it), not a device tag.
+	var LINK_SHAPE = shapeStyleName('Off Sheet Connector');
+
+	function isLink(cell)
+	{
+		return parseStyle(cell.style).shape === LINK_SHAPE;
+	}
+
+	// Cells whose tag is not a device tag of their own: contacts follow a device, off-sheet connectors name a link.
+	function borrowsTag(cell)
+	{
+		return isContact(null, cell) || isLink(cell);
+	}
+
 	var tagCache = {};   // sheet id → { xml, tags }: device tags on that sheet
 
 	function sheetTags(sheet)
@@ -2718,7 +2822,7 @@
 		if (hit == null || hit.xml !== sheet.xml)
 		{
 			var model = decodeModel(sheet.xml).model;
-			hit = tagCache[sheet.id] = { xml: sheet.xml, tags: allVertices(model).filter(function (c) { return tagOf(c) && !isContact(null, c); }).map(tagOf) };
+			hit = tagCache[sheet.id] = { xml: sheet.xml, tags: allVertices(model).filter(function (c) { return tagOf(c) && !borrowsTag(c); }).map(tagOf) };
 		}
 
 		return hit.tags;
@@ -2792,7 +2896,7 @@
 
 		allVertices(model).forEach(function (c)
 		{
-			if (!addedSet.has(c) && !isContact(graph, c) && tagOf(c)) note(tagOf(c));
+			if (!addedSet.has(c) && !borrowsTag(c) && tagOf(c)) note(tagOf(c));
 		});
 
 		(otherTags || []).forEach(note);
@@ -2803,7 +2907,7 @@
 		{
 			var tag = tagOf(c);
 
-			if (!tag || isContact(graph, c)) return;
+			if (!tag || borrowsTag(c)) return;
 
 			var s = splitTag(tag);
 
@@ -2854,7 +2958,7 @@
 
 			allVertices(model).forEach(function (c)
 			{
-				if (tagOf(c) && !isContact(graph, c) && splitTag(tagOf(c)) != null) devices.push({ sheet: i, cell: c, model: model, pos: absPos(model, c) });
+				if (tagOf(c) && !borrowsTag(c) && splitTag(tagOf(c)) != null) devices.push({ sheet: i, cell: c, model: model, pos: absPos(model, c) });
 			});
 		});
 
@@ -2976,7 +3080,7 @@
 			}
 			if (geo != null) { x += geo.width / 2; y += geo.height / 2; }
 
-			out.push({ tag: tag.toLowerCase(), kind: CONTACT_KIND[parseStyle(c.style).shape] || 'device', zone: (frame != null) ? zoneAt(frame, x, y) : '', id: c.id });
+			out.push({ tag: tag.toLowerCase(), kind: isLink(c) ? 'link' : CONTACT_KIND[parseStyle(c.style).shape] || 'device', zone: (frame != null) ? zoneAt(frame, x, y) : '', id: c.id });
 		});
 
 		return out;
@@ -3007,10 +3111,11 @@
 
 			entries.forEach(function (e)
 			{
-				var t = index[e.tag] = index[e.tag] || { devices: [], contacts: [] };
+				var t = index[e.tag] = index[e.tag] || { devices: [], contacts: [], links: [] };
 				var loc = (i + 1) + (e.zone ? '/' + e.zone : '');
 
-				if (e.kind === 'device') t.devices.push({ loc: loc, sheet: i, id: e.id });
+				if (e.kind === 'link') t.links.push({ loc: loc, sheet: i, id: e.id });
+				else if (e.kind === 'device') t.devices.push({ loc: loc, sheet: i, id: e.id });
 				else t.contacts.push({ kind: e.kind, loc: loc, sheet: i, id: e.id });
 			});
 		});
@@ -3030,6 +3135,15 @@
 
 		var kind = CONTACT_KIND[parseStyle(cell.style).shape];
 		var css = 'font-size:8px;line-height:1.25;color:#1d4ed8;font-family:monospace;';
+
+		if (isLink(cell))
+		{
+			// An off-sheet connector: where the other connectors of the same name are.
+			var self = session.sheetIndex;
+			var others = t.links.filter(function (l) { return !(l.sheet === self && l.id === cell.id); });
+			if (others.length === 0) return label;
+			return label + '<div style="' + css + '">' + others.map(function (l) { return '\u2192 ' + escapeHtml(l.loc); }).join('<br>') + '</div>';
+		}
 
 		if (kind != null)
 		{
@@ -3215,19 +3329,60 @@
 	 * nets get "sheet.n" in reading order (by column, then top to bottom). Unless renumber is set, wires that have a number
 	 * keep it and new wires of their net take it too. Returns { wires, shorts: ["L1 + L2 on sheet 1", ...] }.
 	 */
+	// Off-sheet connectors joined by name: { name → root name }, so connectors A1 and A2 on one net share a group.
+	function linkGroups(netLists)
+	{
+		var parent = {};
+
+		function find(k) { while (parent[k] != null && parent[k] !== k) k = parent[k]; return k; }
+
+		netLists.forEach(function (nets)
+		{
+			nets.forEach(function (n)
+			{
+				n.links = n.ends.filter(function (e) { return isLink(e.cell) && tagOf(e.cell); }).map(function (e) { return tagOf(e.cell).toLowerCase(); });
+				n.links.forEach(function (l) { if (parent[l] == null) parent[l] = l; });
+				for (var i = 1; i < n.links.length; i++) { var a = find(n.links[0]), b = find(n.links[i]); if (a !== b) parent[a] = b; }
+			});
+		});
+
+		return find;
+	}
+
 	function numberWires(session, renumber)
 	{
 		var liveModel = session.graph.getModel();
 		var result = { wires: 0, shorts: [] };
 		var touched = [];
+		var sheets = [];
+
+		session.eachSheetModel(function (model, i, sheet, node)
+		{
+			sheets.push({ model: model, i: i, sheet: sheet, node: node, nets: buildNets(model) });
+		});
+
+		// Nets that continue on other sheets through off-sheet connectors share potentials and numbers.
+		var group = linkGroups(sheets.map(function (s) { return s.nets; }));
+		var groups = {};   // root → { potentials, no }
+
+		function groupOf(n) { return (n.links.length > 0) ? (groups[group(n.links[0])] = groups[group(n.links[0])] || { potentials: [], no: null }) : null; }
+
+		sheets.forEach(function (s)
+		{
+			s.nets.forEach(function (n)
+			{
+				var g = groupOf(n);
+				if (g != null) n.potentials.forEach(function (p) { if (g.potentials.indexOf(p) < 0) g.potentials.push(p); });
+			});
+		});
 
 		liveModel.beginUpdate();
 		try
 		{
-			session.eachSheetModel(function (model, i, sheet, node)
+			sheets.forEach(function (s)
 			{
-				var nets = buildNets(model);
-				var sheetNo = i + 1;
+				var model = s.model, nets = s.nets;
+				var sheetNo = s.i + 1;
 				var used = {}, next = 1;
 				var changed = false;
 
@@ -3262,22 +3417,33 @@
 				nets.forEach(function (n)
 				{
 					var no;
+					var g = groupOf(n);
+					var potentials = (g != null) ? g.potentials : n.potentials;
 
-					if (n.potentials.length > 0)
+					if (potentials.length > 0)
 					{
-						no = n.potentials.join('/');
-						if (n.potentials.length > 1) result.shorts.push(n.potentials.join(' + ') + ' on sheet ' + sheetNo);
+						no = potentials.join('/');
+						if (potentials.length > 1 && (g == null || !g.reported))
+						{
+							result.shorts.push(potentials.join(' + ') + ' on sheet ' + sheetNo);
+							if (g != null) g.reported = true;
+						}
+					}
+					else if (g != null && g.no != null)
+					{
+						no = g.no;
 					}
 					else
 					{
-						var keep = renumber ? null : n.edges.map(wireOf).filter(function (w) { return new RegExp('^' + sheetNo + '\\.\\d+$').test(w); })[0];
+						var keep = renumber ? null : n.edges.map(wireOf).filter(function (w) { return /^\d+\.\d+$/.test(w) && (g != null || new RegExp('^' + sheetNo + '\\.').test(w)); })[0];
 						no = keep || (sheetNo + '.' + (next++));
+						if (g != null) g.no = no;
 					}
 
 					n.edges.forEach(function (e) { setWire(e, no); });
 				});
 
-				if (changed && node != null) touched.push({ sheet: sheet, model: model, node: node });
+				if (changed && s.node != null) touched.push({ sheet: s.sheet, model: model, node: s.node });
 			});
 		}
 		finally
@@ -3294,7 +3460,7 @@
 	// ------------------------------------------------------------------ bill of materials
 
 	// Symbols that are marks, not parts.
-	var NOT_PARTS = /^mxgraph\.(lte\.control\.(ac_symbol|dc_symbol|protective_earth)|electrical\.(signal_sources\.(protective_earth|signal_ground|chassis|earth|ground|noiseless_earth)|transmission\.|waveforms\.))/;
+	var NOT_PARTS = /^mxgraph\.(lte\.control\.(ac_symbol|dc_symbol|protective_earth|off_sheet_connector)|electrical\.(signal_sources\.(protective_earth|signal_ground|chassis|earth|ground|noiseless_earth)|transmission\.|waveforms\.))/;
 	var BOM_COLUMNS = [
 		['pos', 'Pos', 34], ['qty', 'Qty', 34], ['tags', 'Tags', 110], ['sheets', 'Sheet', 50], ['description', 'Description', 150],
 		['symbol', 'Symbol', 130], ['ratings', 'Ratings', 160], ['manufacturer', 'Manufacturer', 100], ['partNo', 'Part number', 120]
@@ -3545,8 +3711,9 @@
 	}
 
 	// Inserts the BOM as a table of plain shapes (prints and exports everywhere, and stays editable), right of the diagram.
-	function insertBomTable(graph, rows, title, cols)
+	function insertBomTable(graph, rows, title, cols, opts)
 	{
+		opts = opts || {};
 		var BOM_COLUMNS_ = cols || BOM_COLUMNS;
 		var model = graph.getModel();
 		var FONT = 9, LINE = 11, PAD = 6;
@@ -3563,10 +3730,10 @@
 
 		var bounds = graph.getGraphBounds();
 		var s = graph.view.scale, t = graph.view.translate;
-		var x0 = (bounds.width > 0) ? Math.round(bounds.x / s - t.x + bounds.width / s + 40) : 40;
-		var y0 = (bounds.height > 0) ? Math.round(bounds.y / s - t.y) : 40;
+		var x0 = (opts.x != null) ? opts.x : (bounds.width > 0) ? Math.round(bounds.x / s - t.x + bounds.width / s + 40) : 40;
+		var y0 = (opts.y != null) ? opts.y : (bounds.height > 0) ? Math.round(bounds.y / s - t.y) : 40;
 
-		var group = new mxCell('', new mxGeometry(x0, y0, width, 0), 'group;lteBomTable=1;');
+		var group = new mxCell('', new mxGeometry(x0, y0, width, 0), 'group;lteBomTable=1;' + (opts.style || ''));
 		group.vertex = true;
 		group.connectable = false;
 
@@ -3747,6 +3914,7 @@
 		actions.addAction('lteBom...', function () { showBom(ui); });
 		actions.addAction('lteTerminalPlan...', function () { showTerminalPlan(ui); });
 		actions.addAction('lteLegend', function () { insertLegend(ui); });
+		actions.addAction('lteContents', function () { insertContents(ui); });
 
 		var autoTags = actions.addAction('lteAutoTags', function ()
 		{
