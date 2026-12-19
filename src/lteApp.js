@@ -27,6 +27,8 @@
 		'lteRestore=Restore from backup',
 		'lteRatings=Ratings',
 		'lteBom=Bill of materials',
+		'lteAutoTags=Automatic tags',
+		'lteRenumberTags=Renumber tags',
 		'lteOpenFile=Open from computer',
 		'lteNewDiagram=New diagram',
 		'lteAbout=About LTE ECD Editor',
@@ -263,6 +265,11 @@
 		{
 			this.addMenuItems(menu, ['new', 'open', 'lteOpenFile', '-', 'save', 'saveAs', '-', 'import', 'export',
 				'-', 'lteBom', '-', 'lteBackup', 'lteRestore', '-', 'pageSetup', 'print'], parent);
+		})));
+
+		this.put('extras', new Menu(mxUtils.bind(this, function (menu, parent)
+		{
+			this.addMenuItems(menu, ['lteAutoTags', 'lteRenumberTags', '-', 'copyConnect', 'collapseExpand', '-', 'editDiagram'], parent);
 		})));
 
 		this.put('help', new Menu(mxUtils.bind(this, function (menu, parent)
@@ -1174,6 +1181,178 @@
 		inputs.tag.select();
 	}
 
+	// ------------------------------------------------------------------ automatic tags
+
+	// Contacts carry the tag of the device they belong to (the coil -K1 and its contacts are all -K1), so they never get
+	// a tag of their own.
+	var CONTACT_SHAPES = ['Contactor 3P', 'Contactor NO', 'NO Contact', 'NC Contact', 'Changeover Contact'].map(shapeStyleName);
+	var AUTO_TAGS_KEY = 'lte-auto-tags';
+
+	function autoTagsOn()
+	{
+		try { return localStorage.getItem(AUTO_TAGS_KEY) !== '0'; } catch (e) { return true; }
+	}
+
+	function tagOf(cell)
+	{
+		var v = cell.value;
+		return (mxUtils.isNode(v) && v.getAttribute('tag')) ? v.getAttribute('tag').trim() : '';
+	}
+
+	function isContact(graph, cell)
+	{
+		return CONTACT_SHAPES.indexOf(graph.getCellStyle(cell).shape) >= 0;
+	}
+
+	// "-K12" → ["-K", 12]; "-X1:3" → ["-X1:", 3]; no trailing number → null.
+	function splitTag(tag)
+	{
+		var m = /^(.*?)(\d+)$/.exec(tag);
+		return (m != null && m[1] !== '') ? [m[1], parseInt(m[2], 10)] : null;
+	}
+
+	// New value with another tag; the label follows (ratings, or only the tag when ratings are hidden).
+	function withTag(value, tag)
+	{
+		var next = value.cloneNode(true);
+		var get = function (k) { return (k === 'tag') ? tag : (next.getAttribute(k) || ''); };
+
+		next.setAttribute('tag', tag);
+		next.setAttribute('label', (next.getAttribute('lteLabel') === 'off') ? (tag ? '<b>' + escapeHtml(tag) + '</b>' : '') : ratingsLabel(get));
+
+		return next;
+	}
+
+	function allVertices(model)
+	{
+		var out = [];
+
+		(function visit(cell)
+		{
+			if (model.isVertex(cell)) out.push(cell);
+			for (var i = 0; i < model.getChildCount(cell); i++) visit(model.getChildAt(cell, i));
+		})(model.getRoot());
+
+		return out;
+	}
+
+	function expandAdded(model, cells)
+	{
+		var out = [];
+
+		(function visit(list)
+		{
+			list.forEach(function (c)
+			{
+				if (model.isVertex(c)) out.push(c);
+				var kids = [];
+				for (var i = 0; i < model.getChildCount(c); i++) kids.push(model.getChildAt(c, i));
+				visit(kids);
+			});
+		})(cells);
+
+		return out;
+	}
+
+	// Added devices whose tag is already taken get the next free number of their kind. Contacts added in the same go
+	// (a copied circuit) follow their device.
+	function assignTags(graph, added)
+	{
+		var model = graph.getModel();
+		var addedSet = new Set(added);
+		var taken = {};     // tag → true
+		var highest = {};   // prefix → highest number
+
+		function note(tag)
+		{
+			taken[tag.toLowerCase()] = true;
+			var s = splitTag(tag);
+			if (s != null) highest[s[0]] = Math.max(highest[s[0]] || 0, s[1]);
+		}
+
+		allVertices(model).forEach(function (c)
+		{
+			if (!addedSet.has(c) && !isContact(graph, c) && tagOf(c)) note(tagOf(c));
+		});
+
+		var renamed = {};
+
+		added.forEach(function (c)
+		{
+			var tag = tagOf(c);
+
+			if (!tag || isContact(graph, c)) return;
+
+			var s = splitTag(tag);
+
+			if (taken[tag.toLowerCase()] && s != null)
+			{
+				var next = s[0] + ((highest[s[0]] || 0) + 1);
+				renamed[tag] = renamed[tag] || next;
+				model.setValue(c, withTag(c.value, next));
+				tag = next;
+			}
+
+			note(tag);
+		});
+
+		added.forEach(function (c)
+		{
+			var tag = tagOf(c);
+			if (isContact(graph, c) && renamed[tag] != null) model.setValue(c, withTag(c.value, renamed[tag]));
+		});
+	}
+
+	// Renumbers every kind of tag from 1, in reading order of the drawing: by column (left to right), then top to bottom.
+	// Contacts follow their device. One undo step.
+	function renumberTags(graph)
+	{
+		var model = graph.getModel();
+		var devices = allVertices(model).filter(function (c) { return tagOf(c) && !isContact(graph, c) && splitTag(tagOf(c)) != null; });
+		var pos = function (c)
+		{
+			var s = graph.view.getState(c);
+			var g = model.getGeometry(c);
+			return (s != null) ? [s.x / graph.view.scale, s.y / graph.view.scale] : [g.x, g.y];
+		};
+		var COLUMN = 40;
+
+		devices.sort(function (a, b)
+		{
+			var pa = pos(a), pb = pos(b);
+			return (Math.round(pa[0] / COLUMN) - Math.round(pb[0] / COLUMN)) || (pa[1] - pb[1]) || (pa[0] - pb[0]);
+		});
+
+		var counters = {}, map = {}, changes = 0;
+
+		model.beginUpdate();
+		try
+		{
+			devices.forEach(function (c)
+			{
+				var old = tagOf(c), prefix = splitTag(old)[0];
+				var key = prefix.toLowerCase();
+				counters[key] = (counters[key] || 0) + 1;
+				var tag = prefix + counters[key];
+
+				if (map[old] == null) map[old] = tag;
+				if (tag !== old) { model.setValue(c, withTag(c.value, tag)); changes++; }
+			});
+
+			allVertices(model).forEach(function (c)
+			{
+				var old = tagOf(c);
+				if (isContact(graph, c) && map[old] != null && map[old] !== old) { model.setValue(c, withTag(c.value, map[old])); changes++; }
+			});
+		}
+		finally
+		{
+			model.endUpdate();
+		}
+
+		return changes;
+	}
+
 	// ------------------------------------------------------------------ bill of materials
 
 	// Symbols that are marks, not parts.
@@ -1615,6 +1794,51 @@
 		actions.addAction('lteBackup', function () { backup(); });
 		actions.addAction('lteRestore...', function () { restore(ui); });
 		actions.addAction('lteBom...', function () { showBom(ui); });
+
+		var autoTags = actions.addAction('lteAutoTags', function ()
+		{
+			try { localStorage.setItem(AUTO_TAGS_KEY, autoTagsOn() ? '0' : '1'); } catch (e) { }
+		});
+		autoTags.setToggleAction(true);
+		autoTags.setSelectedCallback(autoTagsOn);
+
+		actions.addAction('lteRenumberTags...', function ()
+		{
+			if (!mxUtils.confirm('Renumber all tags from 1, column by column (left to right, top to bottom)? Contacts follow their device. Undo reverts it.')) return;
+			var n = renumberTags(ui.editor.graph);
+			session.status(n === 0 ? 'Tags already in order' : n + ' tag' + (n === 1 ? '' : 's') + ' renumbered');
+		});
+
+		// New symbols (from the library, pasted or duplicated) get the next free tag when theirs is taken.
+		ui.editor.graph.addListener(mxEvent.CELLS_ADDED, function (sender, evt)
+		{
+			if (!autoTagsOn() || session.loading) return;
+			var graph = ui.editor.graph;
+			assignTags(graph, expandAdded(graph.getModel(), evt.getProperty('cells') || []));
+		});
+
+		// Duplicate (Ctrl+D) adds cells without that event.
+		var graph0 = ui.editor.graph;
+		var duplicateCells = graph0.duplicateCells;
+
+		graph0.duplicateCells = function ()
+		{
+			var model = this.getModel();
+			var result;
+
+			model.beginUpdate();
+			try
+			{
+				result = duplicateCells.apply(this, arguments);
+				if (autoTagsOn() && result != null) assignTags(this, expandAdded(model, result));
+			}
+			finally
+			{
+				model.endUpdate();
+			}
+
+			return result;
+		};
 		actions.addAction('lteRatings...', function ()
 		{
 			var cell = ui.editor.graph.getSelectionCell();

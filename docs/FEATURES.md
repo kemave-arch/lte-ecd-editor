@@ -11,6 +11,7 @@ Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
 | Control panel (IEC) symbols | 45 of our own: AC/DC sources and `~`/`=` marks, 3PH/1PH supplies, main supply terminals (L1 L2 L3 N PE, 24 V DC), contactors, MCCB/MCB, motor protection breakers, overload relays, switch disconnector with fuses, NO/NC/changeover contacts, pushbuttons, E-stop, selector switch, coils, lamps, heater, 3~ motor, terminals, terminal strip, VFD, AC/DC power supply, SSR, phase monitoring relay, SPD, PLC CPU, DI/DO/AI/AO modules, Ethernet switch. Terminals are named connection points (A1, 13, L1, U1 …). |
 | Ratings | Right-click a symbol → Ratings…: tag, description, voltage, frequency, phases, current, power, setting, coil voltage, breaking capacity, manufacturer, part number. Shown next to the symbol, saved in the diagram. |
 | Bill of materials | File → Bill of materials…: tags, description, symbol, ratings, manufacturer, part number, quantity. Groups identical parts. Export Excel (.xlsx) or CSV, copy, insert as a table on the drawing, click a row to find its parts. Symbols can be left out in Ratings. |
+| Automatic tags | New, pasted or duplicated symbols get the next free tag (-K2, -X1:3 …). Contacts keep their device's tag and follow it when copied with it. Extras → Renumber tags (column by column, one undo step). Can be turned off in Extras. |
 | Autosave in the browser | IndexedDB, about a second after each change. |
 | My diagrams | Open, rename, duplicate, delete, search, thumbnails. |
 | Version history | Last 10 versions per diagram; restoring keeps the current one. |
@@ -24,7 +25,6 @@ Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
 
 | Feature | Phase | What it does |
 | --- | --- | --- |
-| Auto tags | 1 | New symbols get the next free tag of their kind (-Q1, -Q2, -K1 …). Renumber command. |
 | Sheet frame and title block | 1 | A4–A0 frames with zone markers and a title block: project, customer, drawing number, sheet, revision, date, drawn/checked/approved. |
 | Ratings in the format panel | 1 | Edit ratings in the right-hand panel without opening a dialog. |
 | Multi-sheet projects | 2 | One diagram with many sheets (an ECD has dozens), sheet numbers, a table of contents. |

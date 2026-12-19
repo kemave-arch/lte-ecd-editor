@@ -24,7 +24,7 @@ Feature list and status: [FEATURES.md](FEATURES.md).
      insert as a table on the sheet.
    - Done when: a test diagram with 10 symbols gives the expected rows, the CSV opens in Excel with correct columns
      and UTF-8 text, and the inserted table survives save and reload.
-2. **Auto tags:** a new symbol gets the next free tag of its letter code. "Renumber tags" goes left to right, top to
+2. **Auto tags** — done: a new symbol gets the next free tag of its letter code. "Renumber tags" goes left to right, top to
    bottom. Done when inserting three contactors gives -K1, -K2, -K3 and renumbering is one undo step.
 3. **Sheet frame and title block:** frames A4–A0 landscape, 10 mm border, zone markers, title block fields stored like
    Ratings and edited in a dialog. Exports and prints at the right size.
