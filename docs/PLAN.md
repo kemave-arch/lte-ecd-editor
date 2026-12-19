@@ -15,12 +15,12 @@ Feature list and status: [FEATURES.md](FEATURES.md).
 
 ## Phase 1 — data on symbols (next)
 
-1. **Bill of materials**
+1. **Bill of materials** — done.
    - Reads the open diagram: every vertex whose value carries Ratings (tag, description, ratings, manufacturer, part
      number). Symbols without data are listed by shape name, so nothing is silently dropped.
    - Groups by manufacturer + part number (or by symbol + ratings when there is no part number), with quantity and the
      list of tags (`-K1, -K2, -K5`).
-   - Dialog (File → Bill of materials…) with the table, sort and filter. Export CSV (opens in Excel), copy to clipboard,
+   - Dialog (File → Bill of materials…) with the table, sort and filter. Export Excel (.xlsx) and CSV, copy to clipboard,
      insert as a table on the sheet.
    - Done when: a test diagram with 10 symbols gives the expected rows, the CSV opens in Excel with correct columns
      and UTF-8 text, and the inserted table survives save and reload.

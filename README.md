@@ -28,6 +28,10 @@ To host it for the team, copy the folder to any static web host or internal web 
 - **Ratings:** right-click a symbol → Ratings… to set its tag, description, voltage, frequency, phases, current,
   power, setting, coil voltage, breaking capacity, manufacturer and part number. The filled-in ratings show next to the
   symbol and are saved in the diagram.
+- **Bill of materials:** File → Bill of materials… lists every electrical symbol and every shape with a tag or part
+  number: tags, description, symbol, ratings, manufacturer, part number and quantity. Identical parts are grouped.
+  Export to Excel (.xlsx) or CSV, copy into a spreadsheet, or insert the list as a table on the drawing. Click a row to
+  find its parts in the diagram. Untick "Include in the bill of materials" in Ratings to leave a symbol out.
 - **Autosave:** every change is stored about a second later. The status in the menu bar shows "All changes saved".
 - **My diagrams** (File → Open): open, rename, duplicate, delete, search, and see each diagram's version history.
   The last 10 versions are kept, and restoring one keeps the current version.

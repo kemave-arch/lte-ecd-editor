@@ -26,6 +26,7 @@
 		'lteBackup=Back up all diagrams',
 		'lteRestore=Restore from backup',
 		'lteRatings=Ratings',
+		'lteBom=Bill of materials',
 		'lteOpenFile=Open from computer',
 		'lteNewDiagram=New diagram',
 		'lteAbout=About LTE ECD Editor',
@@ -261,7 +262,7 @@
 		this.put('file', new Menu(mxUtils.bind(this, function (menu, parent)
 		{
 			this.addMenuItems(menu, ['new', 'open', 'lteOpenFile', '-', 'save', 'saveAs', '-', 'import', 'export',
-				'-', 'lteBackup', 'lteRestore', '-', 'pageSetup', 'print'], parent);
+				'-', 'lteBom', '-', 'lteBackup', 'lteRestore', '-', 'pageSetup', 'print'], parent);
 		})));
 
 		this.put('help', new Menu(mxUtils.bind(this, function (menu, parent)
@@ -1108,6 +1109,9 @@
 			grid.appendChild(inputs[f[0]]);
 		});
 
+		var inBom = el('input', { type: 'checkbox', id: 'lte-r-bom' });
+		inBom.checked = !isObj || value.getAttribute('bom') !== '0';
+
 		var showOnLabel = el('input', { type: 'checkbox', id: 'lte-r-show' });
 		showOnLabel.checked = !isObj || value.getAttribute('lteLabel') !== 'off';
 
@@ -1117,6 +1121,9 @@
 			var get = function (k) { return inputs[k].value.trim(); };
 
 			RATING_FIELDS.forEach(function (f) { next.setAttribute(f[0], get(f[0])); });
+
+			if (inBom.checked) next.removeAttribute('bom');
+			else next.setAttribute('bom', '0');
 
 			if (showOnLabel.checked)
 			{
@@ -1147,6 +1154,7 @@
 			el('div', { className: 'lte-dialog-head' }, [el('h2', { text: 'Ratings' })]),
 			grid,
 			el('label', { className: 'lte-check', 'for': 'lte-r-show' }, [showOnLabel, ' Show ratings on the drawing (otherwise only the tag)']),
+			el('label', { className: 'lte-check lte-check-tight', 'for': 'lte-r-bom' }, [inBom, ' Include in the bill of materials']),
 			el('div', { className: 'lte-dialog-foot' }, [
 				el('div', { className: 'lte-usage', text: 'Empty fields are left off the drawing.' }),
 				el('div', { className: 'lte-actions' }, [
@@ -1161,9 +1169,412 @@
 			if (evt.key === 'Enter' && evt.target.nodeName === 'INPUT') { evt.preventDefault(); apply(); }
 		});
 
-		ui.showDialog(container, 420, 560, true, true);
+		ui.showDialog(container, 420, 590, true, true);
 		inputs.tag.focus();
 		inputs.tag.select();
+	}
+
+	// ------------------------------------------------------------------ bill of materials
+
+	// Symbols that are marks, not parts.
+	var NOT_PARTS = /^mxgraph\.(lte\.control\.(ac_symbol|dc_symbol|protective_earth)|electrical\.(signal_sources\.(protective_earth|signal_ground|chassis|earth|ground|noiseless_earth)|transmission\.|waveforms\.))/;
+	var BOM_COLUMNS = [
+		['pos', 'Pos', 34], ['qty', 'Qty', 34], ['tags', 'Tags', 110], ['description', 'Description', 150],
+		['symbol', 'Symbol', 130], ['ratings', 'Ratings', 160], ['manufacturer', 'Manufacturer', 100], ['partNo', 'Part number', 120]
+	];
+
+	function symbolName(shape, style)
+	{
+		var c = CONTROL.find(function (c) { return shapeStyleName(c[0]) === shape; });
+
+		if (c != null) return c[3];
+
+		var s = SWITCHING.find(function (s)
+		{
+			var parts = s[0].split(';');
+			return 'mxgraph.electrical.electro-mechanical.' + parts[0] === shape &&
+				(parts[1] == null || parts[1] === '' || parts[1] === 'elSwitchState=' + (style.elSwitchState || ''));
+		});
+
+		if (s != null) return s[3];
+
+		var last = shape.substring(shape.lastIndexOf('.') + 1)
+			.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').replace(/\s*\d+$/, '').trim().toLowerCase();
+
+		return last.charAt(0).toUpperCase() + last.substring(1);
+	}
+
+	function plainText(graph, cell)
+	{
+		var label = graph.convertValueToString(cell);
+
+		if (label == null || label === '') return '';
+		if (!graph.isHtmlLabel(cell)) return String(label).trim();
+
+		var tmp = document.createElement('div');
+		tmp.innerHTML = String(label).replace(/<br\s*\/?>/gi, ' ').replace(/<\/(div|p)>/gi, ' ');
+
+		return tmp.textContent.replace(/\s+/g, ' ').trim();
+	}
+
+	function ratingsText(get)
+	{
+		var first = ['voltage', 'frequency', 'phases'].map(get).filter(Boolean).join(' ');
+		return [first].concat(LABEL_FIELDS.slice(3).map(get)).filter(Boolean).join(', ');
+	}
+
+	// One entry per part on the diagram: every electrical symbol, and every shape that has a tag or part number.
+	function collectParts(graph)
+	{
+		var model = graph.getModel();
+		var parts = [];
+
+		function visit(cell, inTable)
+		{
+			var style = graph.getCellStyle(cell);
+			var table = inTable || style.lteBomTable == '1';
+
+			if (!table && model.isVertex(cell))
+			{
+				var value = model.getValue(cell);
+				var isObj = mxUtils.isNode(value);
+				var get = function (k) { return (isObj ? (value.getAttribute(k) || '') : '').trim(); };
+				var shape = style.shape || '';
+				var electrical = /^mxgraph\.(lte|electrical)\./.test(shape);
+
+				if ((electrical || get('tag') || get('partNo')) && get('bom') !== '0' && !NOT_PARTS.test(shape))
+				{
+					parts.push({
+						cell: cell,
+						tag: isObj ? get('tag') : plainText(graph, cell),
+						description: get('description'),
+						symbol: electrical ? symbolName(shape, style) : '',
+						ratings: ratingsText(get),
+						manufacturer: get('manufacturer'),
+						partNo: get('partNo')
+					});
+				}
+			}
+
+			for (var i = 0; i < model.getChildCount(cell); i++) visit(model.getChildAt(cell, i), table);
+		}
+
+		visit(model.getRoot(), false);
+
+		return parts;
+	}
+
+	function naturalCompare(a, b)
+	{
+		return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+	}
+
+	// Rows of the BOM. Grouped: identical parts share a row (same part number, or same symbol, description and ratings).
+	function bomRows(parts, grouped)
+	{
+		var rows = [];
+		var byKey = {};
+
+		parts.forEach(function (p)
+		{
+			var key = !grouped ? null : (p.partNo ? 'P\u0001' + p.manufacturer.toLowerCase() + '\u0001' + p.partNo.toLowerCase() :
+				'S\u0001' + [p.symbol, p.description, p.ratings, p.manufacturer].join('\u0001').toLowerCase());
+			var row = (key != null) ? byKey[key] : null;
+
+			if (row == null)
+			{
+				row = { tagList: [], cells: [], description: p.description, symbol: p.symbol, ratings: p.ratings,
+					manufacturer: p.manufacturer, partNo: p.partNo };
+				rows.push(row);
+				if (key != null) byKey[key] = row;
+			}
+
+			if (p.tag) row.tagList.push(p.tag);
+			row.cells.push(p.cell);
+			// Keep the first filled-in text of a group, so a part number on one symbol is enough.
+			['description', 'symbol', 'ratings', 'manufacturer'].forEach(function (k) { if (!row[k] && p[k]) row[k] = p[k]; });
+		});
+
+		rows.forEach(function (r)
+		{
+			r.tagList.sort(naturalCompare);
+			r.tags = r.tagList.join(', ');
+			r.qty = r.cells.length;
+		});
+
+		rows.sort(function (a, b)
+		{
+			if (a.tagList.length === 0 || b.tagList.length === 0) return (a.tagList.length === 0) - (b.tagList.length === 0) || naturalCompare(a.symbol, b.symbol);
+			return naturalCompare(a.tagList[0], b.tagList[0]);
+		});
+
+		rows.forEach(function (r, i) { r.pos = String(i + 1); });
+
+		return rows;
+	}
+
+	function bomCsv(rows)
+	{
+		var q = function (v)
+		{
+			v = String(v == null ? '' : v);
+			// Text starting with = + @ would run as a formula in a spreadsheet. Tags start with "-", which Excel also
+			// reads as a formula, so Excel users get the .xlsx export, where every cell is text.
+			if (/^[=+@\t\r]/.test(v)) v = '\'' + v;
+			return /[",\n\r;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+		};
+		var lines = [BOM_COLUMNS.map(function (c) { return q(c[1]); }).join(',')];
+
+		rows.forEach(function (r) { lines.push(BOM_COLUMNS.map(function (c) { return q(r[c[0]]); }).join(',')); });
+
+		return '\uFEFF' + lines.join('\r\n') + '\r\n';
+	}
+
+	// ---- minimal .xlsx writer: one sheet, every cell an inline string (no formulas), zip without compression.
+
+	var CRC_TABLE = (function ()
+	{
+		var t = new Uint32Array(256);
+
+		for (var n = 0; n < 256; n++)
+		{
+			var c = n;
+			for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+			t[n] = c >>> 0;
+		}
+
+		return t;
+	})();
+
+	function crc32(bytes)
+	{
+		var c = 0xFFFFFFFF;
+		for (var i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+		return (c ^ 0xFFFFFFFF) >>> 0;
+	}
+
+	function zipStored(files)
+	{
+		var enc = new TextEncoder();
+		var chunks = [], central = [], offset = 0;
+		var u16 = function (v) { return [v & 0xFF, (v >>> 8) & 0xFF]; };
+		var u32 = function (v) { return [v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF]; };
+
+		files.forEach(function (f)
+		{
+			var name = enc.encode(f[0]), data = enc.encode(f[1]), crc = crc32(data);
+			// version, flags (bit 11: UTF-8 names), method 0 (stored), time, date (1980-01-01), crc, sizes, name length, extra
+			var common = [].concat(u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0));
+			var local = new Uint8Array([].concat(u32(0x04034b50), common));
+
+			chunks.push(local, name, data);
+			central.push(new Uint8Array([].concat(u32(0x02014b50), u16(20), common, u16(0), u16(0), u16(0), u32(0), u32(offset))), name);
+			offset += local.length + name.length + data.length;
+		});
+
+		var size = central.reduce(function (s, c) { return s + c.length; }, 0);
+		var end = new Uint8Array([].concat(u32(0x06054b50), u16(0), u16(0), u16(files.length), u16(files.length), u32(size), u32(offset), u16(0)));
+
+		return new Blob(chunks.concat(central, [end]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+	}
+
+	function bomXlsx(rows, title)
+	{
+		var x = function (v) { return String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+		var col = function (i) { return String.fromCharCode(65 + i); };
+		var all = [BOM_COLUMNS.map(function (c) { return c[1]; })].concat(rows.map(function (r)
+		{
+			return BOM_COLUMNS.map(function (c) { return r[c[0]]; });
+		}));
+		var sheetRows = all.map(function (vals, ri)
+		{
+			return '<row r="' + (ri + 1) + '">' + vals.map(function (v, ci)
+			{
+				var ref = col(ci) + (ri + 1), style = (ri === 0) ? ' s="1"' : '';
+				// Position and quantity are numbers, everything else text.
+				if (ri > 0 && (BOM_COLUMNS[ci][0] === 'qty' || BOM_COLUMNS[ci][0] === 'pos')) return '<c r="' + ref + '"><v>' + Number(v) + '</v></c>';
+				return '<c r="' + ref + '" t="inlineStr"' + style + '><is><t xml:space="preserve">' + x(v) + '</t></is></c>';
+			}).join('') + '</row>';
+		}).join('');
+		var cols = BOM_COLUMNS.map(function (c, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + Math.round(c[2] / 6) + '" customWidth="1"/>'; }).join('');
+		var X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+		var NS = 'http://schemas.openxmlformats.org/';
+		var sheetName = x(String(title).replace(/[\[\]:*?\/\\]/g, ' ').substring(0, 31)) || 'BOM';
+
+		return zipStored([
+			['[Content_Types].xml', X + '<Types xmlns="' + NS + 'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+			['_rels/.rels', X + '<Relationships xmlns="' + NS + 'package/2006/relationships"><Relationship Id="rId1" Type="' + NS + 'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+			['xl/workbook.xml', X + '<workbook xmlns="' + NS + 'spreadsheetml/2006/main" xmlns:r="' + NS + 'officeDocument/2006/relationships"><sheets><sheet name="' + sheetName + '" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+			['xl/_rels/workbook.xml.rels', X + '<Relationships xmlns="' + NS + 'package/2006/relationships"><Relationship Id="rId1" Type="' + NS + 'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' + NS + 'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+			['xl/styles.xml', X + '<styleSheet xmlns="' + NS + 'spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
+			['xl/worksheets/sheet1.xml', X + '<worksheet xmlns="' + NS + 'spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' + cols + '</cols><sheetData>' + sheetRows + '</sheetData><autoFilter ref="A1:' + col(BOM_COLUMNS.length - 1) + all.length + '"/></worksheet>']
+		]);
+	}
+
+	function bomTsv(rows)
+	{
+		var clean = function (v) { return String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '); };
+		return [BOM_COLUMNS.map(function (c) { return c[1]; }).join('\t')].concat(rows.map(function (r)
+		{
+			return BOM_COLUMNS.map(function (c) { return clean(r[c[0]]); }).join('\t');
+		})).join('\n');
+	}
+
+	// Inserts the BOM as a table of plain shapes (prints and exports everywhere, and stays editable), right of the diagram.
+	function insertBomTable(graph, rows, title)
+	{
+		var model = graph.getModel();
+		var FONT = 9, LINE = 11, PAD = 6;
+		var cellStyle = 'rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#000000;fontSize=' + FONT +
+			';align=left;verticalAlign=middle;spacingLeft=3;spacingRight=3;';
+		var headStyle = cellStyle + 'fontStyle=1;fillColor=#F3F4F6;';
+		var width = BOM_COLUMNS.reduce(function (s, c) { return s + c[2]; }, 0);
+
+		function lines(text, w)
+		{
+			var perLine = Math.max(1, Math.floor((w - 8) / (FONT * 0.55)));
+			return String(text).split(/\n/).reduce(function (n, part) { return n + Math.max(1, Math.ceil(part.length / perLine)); }, 0);
+		}
+
+		var bounds = graph.getGraphBounds();
+		var s = graph.view.scale, t = graph.view.translate;
+		var x0 = (bounds.width > 0) ? Math.round(bounds.x / s - t.x + bounds.width / s + 40) : 40;
+		var y0 = (bounds.height > 0) ? Math.round(bounds.y / s - t.y) : 40;
+
+		var group = new mxCell('', new mxGeometry(x0, y0, width, 0), 'group;lteBomTable=1;');
+		group.vertex = true;
+		group.connectable = false;
+
+		var y = 0;
+
+		function addRow(values, style)
+		{
+			var h = Math.max(18, PAD + LINE * Math.max.apply(null, values.map(function (v, i) { return lines(v, BOM_COLUMNS[i][2]); })));
+			var x = 0;
+
+			values.forEach(function (v, i)
+			{
+				var c = new mxCell(escapeHtml(v), new mxGeometry(x, y, BOM_COLUMNS[i][2], h), style);
+				c.vertex = true;
+				c.connectable = false;
+				group.insert(c);
+				x += BOM_COLUMNS[i][2];
+			});
+
+			y += h;
+		}
+
+		var titleCell = new mxCell('<b>' + escapeHtml(title) + '</b>', new mxGeometry(0, 0, width, 22),
+			'text;html=1;fontSize=12;align=left;verticalAlign=middle;spacingLeft=0;');
+		titleCell.vertex = true;
+		titleCell.connectable = false;
+		group.insert(titleCell);
+		y = 24;
+
+		addRow(BOM_COLUMNS.map(function (c) { return c[1]; }), headStyle);
+		rows.forEach(function (r) { addRow(BOM_COLUMNS.map(function (c) { return r[c[0]]; }), cellStyle); });
+		group.geometry.height = y;
+
+		model.beginUpdate();
+		try
+		{
+			graph.addCell(group, graph.getDefaultParent());
+		}
+		finally
+		{
+			model.endUpdate();
+		}
+
+		graph.setSelectionCell(group);
+		graph.scrollCellToVisible(group);
+
+		return group;
+	}
+
+	function showBom(ui)
+	{
+		var graph = ui.editor.graph;
+		var grouped = true;
+		var parts = collectParts(graph);
+		var rows = [];
+		var name = (ui.lteSession && ui.lteSession.name) || UNTITLED;
+
+		var table = el('table', { className: 'lte-table' });
+		var count = el('div', { className: 'lte-usage' });
+		var groupBox = el('input', { type: 'checkbox', id: 'lte-bom-group' });
+		groupBox.checked = true;
+
+		function close() { ui.hideDialog(); }
+
+		function render()
+		{
+			rows = bomRows(parts, grouped);
+			table.innerHTML = '';
+			table.appendChild(el('thead', null, [el('tr', null, BOM_COLUMNS.map(function (c) { return el('th', { text: c[1] }); }))]));
+
+			var body = el('tbody');
+
+			rows.forEach(function (r)
+			{
+				var tr = el('tr', { title: 'Show in the diagram' }, BOM_COLUMNS.map(function (c) { return el('td', { text: r[c[0]] }); }));
+				tr.addEventListener('click', function ()
+				{
+					close();
+					graph.setSelectionCells(r.cells);
+					graph.scrollCellToVisible(r.cells[0]);
+				});
+				body.appendChild(tr);
+			});
+
+			table.appendChild(body);
+
+			var noTag = parts.filter(function (p) { return !p.tag; }).length;
+			count.textContent = parts.length + ' part' + (parts.length === 1 ? '' : 's') + ' in ' + rows.length + ' row' +
+				(rows.length === 1 ? '' : 's') + (noTag > 0 ? ' · ' + noTag + ' without a tag' : '') +
+				'. Click a row to show it in the diagram.';
+		}
+
+		groupBox.addEventListener('change', function () { grouped = groupBox.checked; render(); });
+
+		var empty = el('div', { className: 'lte-empty', text: 'No parts on this diagram yet. Electrical symbols, and shapes that have a tag or part number (right-click → Ratings…), are listed here.' });
+
+		var container = el('div', { className: 'lte-dialog' }, [
+			el('div', { className: 'lte-dialog-head' }, [
+				el('h2', { text: 'Bill of materials · ' + name }),
+				el('label', { className: 'lte-check', 'for': 'lte-bom-group' }, [groupBox, ' Group identical parts'])
+			]),
+			(parts.length > 0) ? el('div', { className: 'lte-table-wrap' }, [table]) : empty,
+			el('div', { className: 'lte-dialog-foot' }, [
+				count,
+				el('div', { className: 'lte-actions' }, [
+					el('button', { className: 'lte-btn', onclick: function ()
+					{
+						download(bomXlsx(rows, name), withExtension(name + ' BOM', 'xlsx'));
+					} }, ['Export Excel']),
+					el('button', { className: 'lte-btn', onclick: function ()
+					{
+						download(bomCsv(rows), withExtension(name + ' BOM', 'csv'), 'text/csv;charset=utf-8');
+					} }, ['Export CSV']),
+					el('button', { className: 'lte-btn', onclick: function (evt)
+					{
+						var btn = evt.currentTarget;
+						var done = function (ok) { btn.textContent = ok ? 'Copied' : 'Copy failed'; setTimeout(function () { btn.textContent = 'Copy'; }, 1500); };
+						navigator.clipboard.writeText(bomTsv(rows)).then(function () { done(true); }, function () { done(false); });
+					} }, ['Copy']),
+					el('button', { className: 'lte-btn', onclick: function ()
+					{
+						close();
+						insertBomTable(graph, rows, 'Bill of materials');
+					} }, ['Insert table']),
+					el('button', { className: 'lte-btn lte-btn-primary', onclick: close }, [mxResources.get('close')])
+				])
+			])
+		]);
+
+		if (parts.length === 0) container.querySelectorAll('.lte-actions .lte-btn:not(.lte-btn-primary)').forEach(function (b) { b.disabled = true; });
+
+		ui.showDialog(container, 900, 560, true, true);
+		render();
 	}
 
 	function init(ui)
@@ -1203,6 +1614,7 @@
 		actions.addAction('lteOpenFile...', function () { openFromComputer(ui); });
 		actions.addAction('lteBackup', function () { backup(); });
 		actions.addAction('lteRestore...', function () { restore(ui); });
+		actions.addAction('lteBom...', function () { showBom(ui); });
 		actions.addAction('lteRatings...', function ()
 		{
 			var cell = ui.editor.graph.getSelectionCell();

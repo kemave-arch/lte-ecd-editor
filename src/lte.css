@@ -188,3 +188,14 @@
 }
 .lte-input:focus { outline: 2px solid var(--lte-blue); outline-offset: -1px; border-color: transparent; }
 .lte-check { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 10px 0 4px; }
+.lte-check-tight { margin-top: 0; }
+
+/* Bill of materials */
+.lte-table-wrap { flex: 1 1 auto; overflow: auto; border: 1px solid var(--lte-line); border-radius: 6px; }
+.lte-table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.lte-table th, .lte-table td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--lte-line); vertical-align: top; }
+.lte-table th { position: sticky; top: 0; background: #f9fafb; font-weight: 600; white-space: nowrap; }
+.lte-table tbody tr { cursor: pointer; }
+.lte-table tbody tr:hover { background: var(--lte-hover); }
+.lte-table td:first-child, .lte-table td:nth-child(2) { text-align: right; width: 1%; white-space: nowrap; color: var(--lte-muted); }
+.lte-table td:nth-child(3) { font-weight: 600; }
