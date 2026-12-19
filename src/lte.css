@@ -166,3 +166,25 @@
 /* Save status in the menu bar */
 .lte-status { color: var(--lte-muted); }
 .lte-status-error { color: var(--lte-danger); font-weight: 600; }
+
+/* Ratings dialog */
+.lte-form {
+	display: grid;
+	grid-template-columns: 150px 1fr;
+	gap: 6px 10px;
+	align-items: center;
+	overflow: auto;
+	padding: 4px 2px;
+	flex: 1 1 auto;
+}
+.lte-form label { font-size: 12px; color: #374151; }
+.lte-input {
+	font: inherit;
+	font-size: 13px;
+	padding: 5px 7px;
+	border: 1px solid #d1d5db;
+	border-radius: 4px;
+	min-width: 0;
+}
+.lte-input:focus { outline: 2px solid var(--lte-blue); outline-offset: -1px; border-color: transparent; }
+.lte-check { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 10px 0 4px; }

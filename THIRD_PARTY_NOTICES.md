@@ -1,6 +1,6 @@
 # Third-party notices
 
-LTE ECD Editor's own code is in `src/`, `assets/`, and `index.html`. Everything below was written by others
+LTE ECD Editor's own code is in `src/`, `assets/`, `tools/`, `stencils/lte/` and `index.html`. Everything below was written by others
 and is included under its own license. Keep this file, and the files in `LICENSES/`, with every copy of the app.
 
 ## mxGraph 4.2.2 and its grapheditor example

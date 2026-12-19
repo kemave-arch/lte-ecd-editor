@@ -20,6 +20,14 @@ To host it for the team, copy the folder to any static web host or internal web 
 
 - **Electrical symbols:** 527 IEC/ANSI symbols in 24 libraries, plus parametric switching devices (breakers,
   fuses, disconnectors, isolators, contacts, selector switches, timers). The shape search finds them too.
+- **Control panel (IEC):** 45 of our own IEC 60617-style symbols for panel schematics: AC/DC sources and the `~`/`=`
+  marks, 3PH/1PH supply feeds and main supply terminals (L1 L2 L3 N PE, 24 V DC), contactors, MCCB/MCB, motor protection
+  breakers, overload relays, switch disconnector with fuses, NO/NC/changeover contacts, pushbuttons, E-stop, coils,
+  lamps, heater, 3~ motor, terminals, VFD, AC/DC power supply, SSR, phase monitoring relay, SPD, PLC CPU and I/O modules,
+  Ethernet switch. Every terminal is a connection point named like the device terminal (A1, 13, L1, U1 ...).
+- **Ratings:** right-click a symbol → Ratings… to set its tag, description, voltage, frequency, phases, current,
+  power, setting, coil voltage, breaking capacity, manufacturer and part number. The filled-in ratings show next to the
+  symbol and are saved in the diagram.
 - **Autosave:** every change is stored about a second later. The status in the menu bar shows "All changes saved".
 - **My diagrams** (File → Open): open, rename, duplicate, delete, search, and see each diagram's version history.
   The last 10 versions are kept, and restoring one keeps the current version.
@@ -44,7 +52,8 @@ My diagrams shows whether the browser agreed.
 | `src/lteStore.js` | IndexedDB storage: diagrams, version history, backup, migration. |
 | `src/lte.css` | Styles for the app's own dialogs. |
 | `assets/` | Logo and favicon. |
-| `stencils/` | Symbol libraries (XML). |
+| `stencils/` | Symbol libraries (XML). `stencils/lte/` holds our own. |
+| `tools/make_control_stencils.py` | Generates `stencils/lte/control.xml`. Edit it and run it to change our symbols. |
 | `vendor/` | Open-source libraries. See `THIRD_PARTY_NOTICES.md`. |
 
 ## Licenses

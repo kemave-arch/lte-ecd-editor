@@ -25,6 +25,7 @@
 		'myDiagrams=My diagrams',
 		'lteBackup=Back up all diagrams',
 		'lteRestore=Restore from backup',
+		'lteRatings=Ratings',
 		'lteOpenFile=Open from computer',
 		'lteNewDiagram=New diagram',
 		'lteAbout=About LTE ECD Editor',
@@ -229,6 +230,8 @@
 				s[1], s[2], '', s[3], null, null, 'electrical ' + s[4]);
 		})));
 
+		this.addPaletteFunctions('lteControl', 'Control panel (IEC)', true, createControlEntries(this));
+
 		ELECTRICAL_LIBRARIES.forEach(mxUtils.bind(this, function (lib)
 		{
 			this.setCurrentSearchEntryLibrary('electrical', lib[0]);
@@ -265,6 +268,21 @@
 		{
 			this.addMenuItems(menu, ['help', '-', 'about'], parent);
 		})));
+	};
+
+	// Right-click on a single shape: Ratings (voltage, frequency, current ...).
+	var createPopupMenu = Menus.prototype.createPopupMenu;
+
+	Menus.prototype.createPopupMenu = function (menu, cell, evt)
+	{
+		createPopupMenu.apply(this, arguments);
+
+		var graph = this.editorUi.editor.graph;
+
+		if (graph.getSelectionCount() === 1 && graph.getModel().isVertex(graph.getSelectionCell()))
+		{
+			this.addMenuItems(menu, ['-', 'lteRatings'], null, evt);
+		}
 	};
 
 	// ------------------------------------------------------------------ storage glue
@@ -929,6 +947,225 @@
 
 	// ------------------------------------------------------------------ start-up
 
+	// ------------------------------------------------------------------ control panel symbols and ratings
+
+	// Ratings stored on a symbol (as attributes of its value) and shown in its label.
+	var RATING_FIELDS = [
+		['tag', 'Tag', '-Q1'],
+		['description', 'Description', 'Main switch'],
+		['voltage', 'Voltage', '400 V'],
+		['frequency', 'Frequency', '50 Hz'],
+		['phases', 'Phases', '3PH / 3N~ / 1PH'],
+		['current', 'Rated current', '16 A'],
+		['power', 'Power', '7.5 kW'],
+		['setting', 'Setting / range', '4-6.3 A'],
+		['coilVoltage', 'Coil / control voltage', '24 V DC'],
+		['breakingCapacity', 'Breaking capacity', '10 kA'],
+		['manufacturer', 'Manufacturer', ''],
+		['partNo', 'Part number', '']
+	];
+	var LABEL_FIELDS = ['voltage', 'frequency', 'phases', 'current', 'power', 'setting', 'coilVoltage', 'breakingCapacity'];
+
+	var CTRL = 'mxgraph.lte.control.';
+	var CTRL_STYLE = 'html=1;pointerEvents=1;labelPosition=right;verticalLabelPosition=middle;align=left;verticalAlign=middle;' +
+		'spacingLeft=2;fontSize=10;dashed=0;shadow=0;';
+
+	// [shape name, width, height, palette title, search tags, default ratings]
+	var CONTROL = [
+		['AC Source', 40, 60, 'AC source', 'ac alternating voltage source supply generator', { tag: '-G1', voltage: '230 V', frequency: '50 Hz' }],
+		['DC Source', 40, 60, 'DC source', 'dc direct voltage source supply battery', { tag: '-G1', voltage: '24 V DC' }],
+		['AC Symbol', 30, 16, 'AC (~)', 'ac alternating current sine symbol tilde', null],
+		['DC Symbol', 30, 16, 'DC (=)', 'dc direct current symbol', null],
+		['Supply 3 Phase N PE', 100, 40, 'Supply 3~ N PE', 'supply incoming mains feed 3 phase l1 l2 l3 n pe 400v', { voltage: '400 V', frequency: '50 Hz', phases: '3N~' }],
+		['Supply 1 Phase N PE', 60, 40, 'Supply 1~ N PE', 'supply incoming mains feed single phase l n pe 230v', { voltage: '230 V', frequency: '50 Hz', phases: '1N~' }],
+		['Main Terminals 3PH N PE', 110, 60, 'Main supply terminals 3PH N PE', 'main power supply incoming terminals 3ph 400vac l1 l2 l3 n pe x0', { tag: '-X0', description: 'Main power supply', voltage: '400 V AC', frequency: '50 Hz', phases: '3PH' }],
+		['Main Terminals 3PH PE', 90, 60, 'Main supply terminals 3PH PE', 'main power supply incoming terminals 3ph 400vac l1 l2 l3 pe x0 no neutral', { tag: '-X0', description: 'Main power supply', voltage: '400 V AC', frequency: '50 Hz', phases: '3PH' }],
+		['Main Terminals 1PH N PE', 70, 60, 'Supply terminals 1PH N PE', 'power supply terminals 1ph 230vac l n pe', { tag: '-X1', description: 'Power supply', voltage: '230 V AC', frequency: '50 Hz', phases: '1PH' }],
+		['Terminals 24VDC', 50, 60, 'Terminals 24 V DC', 'control voltage terminals 24vdc 0v dc supply', { tag: '-X2', description: 'Control voltage', voltage: '24 V DC' }],
+		['Transformer 1 Phase', 40, 80, 'Control transformer', 'transformer control isolating', { tag: '-T1', voltage: '400/230 V', power: '250 VA' }],
+		['Protective Earth', 30, 36, 'Protective earth', 'pe protective earth ground', null],
+		['Contactor 3P', 75, 60, 'Contactor 3-pole', 'contactor main contacts 3 pole km', { tag: '-K1', voltage: '400 V', current: '9 A', coilVoltage: '24 V DC' }],
+		['Circuit Breaker 3P', 75, 60, 'Circuit breaker 3-pole (MCCB)', 'circuit breaker mccb mcb 3 pole', { tag: '-Q1', voltage: '400 V', current: '63 A', breakingCapacity: '25 kA' }],
+		['Motor Protection Breaker 3P', 95, 60, 'Motor protection breaker', 'motor protection circuit breaker mpcb thermal magnetic gv2', { tag: '-Q1', setting: '4-6.3 A' }],
+		['Thermal Overload Relay 3P', 75, 60, 'Thermal overload relay', 'thermal overload relay bimetal', { tag: '-F1', setting: '4-6 A' }],
+		['Switch Disconnector Fuse 3P', 75, 60, 'Switch disconnector with fuses', 'switch disconnector fuse main switch isolator', { tag: '-Q0', voltage: '400 V', current: '400 A' }],
+		['Disconnector 3P', 75, 60, 'Disconnector 3-pole', 'disconnector isolator 3 pole', { tag: '-Q0', current: '63 A' }],
+		['Circuit Breaker 1P', 35, 60, 'Circuit breaker 1-pole (MCB)', 'circuit breaker mcb single pole', { tag: '-F1', current: 'C6 A' }],
+		['Contactor NO', 35, 60, 'Contactor main contact', 'contactor contact single', { tag: '-K1' }],
+		['NO Contact', 35, 60, 'NO contact', 'make contact normally open no auxiliary relay', { tag: '-K1' }],
+		['NC Contact', 35, 60, 'NC contact', 'break contact normally closed nc auxiliary relay', { tag: '-K1' }],
+		['Changeover Contact', 40, 60, 'Changeover contact', 'changeover contact relay co spdt', { tag: '-K1' }],
+		['Fuse', 20, 60, 'Fuse', 'fuse', { tag: '-F1', current: '2 A' }],
+		['Pushbutton NO', 50, 60, 'Pushbutton NO', 'pushbutton start push button make', { tag: '-S1', description: 'Start' }],
+		['Pushbutton NC', 50, 60, 'Pushbutton NC', 'pushbutton stop push button break', { tag: '-S2', description: 'Stop' }],
+		['Emergency Stop', 55, 60, 'Emergency stop', 'emergency stop e-stop mushroom', { tag: '-S0', description: 'Emergency stop' }],
+		['Selector Switch NO', 50, 60, 'Selector switch', 'selector switch rotary', { tag: '-S3' }],
+		['Coil', 30, 60, 'Coil (contactor / relay)', 'coil contactor relay', { tag: '-K1', coilVoltage: '24 V DC' }],
+		['Indicator Lamp', 30, 60, 'Indicator lamp', 'indicator lamp pilot light signal', { tag: '-P1', voltage: '24 V DC' }],
+		['Heater', 30, 60, 'Heater', 'heater heating element', { tag: '-E1', voltage: '230 V', power: '1 kW' }],
+		['Motor 3 Phase', 66, 62, 'Motor 3~', 'motor three phase induction', { tag: '-M1', voltage: '400 V', frequency: '50 Hz', power: '0.75 kW' }],
+		['Terminal', 10, 30, 'Terminal', 'terminal', { tag: '-X1:1' }],
+		['Terminal Strip 6', 95, 30, 'Terminal strip', 'terminal strip block', { tag: '-X1' }],
+		['Variable Frequency Drive', 60, 84, 'Frequency drive (VFD)', 'vfd variable frequency drive inverter', { tag: '-U1', voltage: '400 V', frequency: '50 Hz', power: '7.5 kW' }],
+		['Power Supply AC DC', 50, 60, 'Power supply AC/DC', 'power supply psu 24v dc', { tag: '-G1', voltage: '230 V AC / 24 V DC', current: '5 A' }],
+		['Solid State Relay', 55, 60, 'Solid state relay', 'ssr solid state relay', { tag: '-K1', current: '25 A', coilVoltage: '24 V DC' }],
+		['Phase Monitoring Relay', 60, 64, 'Phase monitoring relay', 'phase monitoring relay sequence loss', { tag: '-K1', voltage: '400 V' }],
+		['Surge Protective Device', 40, 60, 'Surge protective device', 'surge protective device spd arrester', { tag: '-F1', voltage: '275 V' }],
+		['PLC CPU', 90, 60, 'PLC CPU', 'plc cpu controller', { tag: '-A1' }],
+		['PLC Digital Input 8', 170, 60, 'PLC digital inputs', 'plc digital input di module', { tag: '-A2', coilVoltage: '24 V DC' }],
+		['PLC Digital Output 8', 170, 60, 'PLC digital outputs', 'plc digital output do module', { tag: '-A3', coilVoltage: '24 V DC' }],
+		['PLC Analog Input 4', 170, 60, 'PLC analog inputs', 'plc analog input ai module 4-20ma', { tag: '-A4' }],
+		['PLC Analog Output 4', 170, 60, 'PLC analog outputs', 'plc analog output ao module', { tag: '-A5' }],
+		['Ethernet Switch 5 Port', 110, 50, 'Ethernet switch', 'ethernet switch network profinet', { tag: '-A6' }]
+	];
+
+	function shapeStyleName(name)
+	{
+		return CTRL + name.toLowerCase().replace(/ /g, '_');
+	}
+
+	function escapeHtml(s)
+	{
+		return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+	}
+
+	// The label a symbol shows: tag, description, then the ratings that are filled in.
+	function ratingsLabel(get)
+	{
+		var lines = [];
+		var tag = get('tag'), desc = get('description');
+
+		if (tag) lines.push('<b>' + escapeHtml(tag) + '</b>');
+		if (desc) lines.push(escapeHtml(desc));
+
+		var first = ['voltage', 'frequency', 'phases'].map(get).filter(Boolean);
+		var rest = LABEL_FIELDS.slice(3).map(get).filter(Boolean);
+
+		if (first.length > 0) lines.push(escapeHtml(first.join(' ')));
+		if (rest.length > 0) lines.push(escapeHtml(rest.join(', ')));
+
+		return lines.join('<br>');
+	}
+
+	function ratingsValue(ratings)
+	{
+		var obj = mxUtils.createXmlDocument().createElement('object');
+
+		RATING_FIELDS.forEach(function (f) { obj.setAttribute(f[0], ratings[f[0]] || ''); });
+		obj.setAttribute('label', ratingsLabel(function (k) { return ratings[k] || ''; }));
+
+		return obj;
+	}
+
+	function createControlEntries(sidebar)
+	{
+		return CONTROL.map(function (c)
+		{
+			var name = c[0], w = c[1], h = c[2], title = c[3], tags = 'electrical control panel iec ' + c[4], ratings = c[5];
+			var style = 'shape=' + shapeStyleName(name) + ';' + CTRL_STYLE;
+
+			return sidebar.addEntry(tags, function ()
+			{
+				var cell = new mxCell((ratings != null) ? ratingsValue(ratings) : '', new mxGeometry(0, 0, w, h), style);
+				cell.vertex = true;
+
+				return sidebar.createVertexTemplateFromCells([cell], w, h, title, false, false);
+			});
+		});
+	}
+
+	// Ratings dialog for one symbol. Writes the fields as attributes and rebuilds the label from them.
+	function showRatings(ui, cell)
+	{
+		var graph = ui.editor.graph;
+		var model = graph.getModel();
+		var value = model.getValue(cell);
+		var isObj = mxUtils.isNode(value);
+		var current = {};
+
+		RATING_FIELDS.forEach(function (f)
+		{
+			current[f[0]] = isObj ? (value.getAttribute(f[0]) || '') : '';
+		});
+
+		// A plain text label becomes the description, so nothing typed earlier is lost.
+		if (!isObj && value != null && String(value).length > 0)
+		{
+			var tmp = document.createElement('div');
+			tmp.innerHTML = graph.isHtmlLabel(cell) ? String(value) : escapeHtml(value);
+			current.description = tmp.textContent;
+		}
+
+		var inputs = {};
+		var grid = el('div', { className: 'lte-form' });
+
+		RATING_FIELDS.forEach(function (f)
+		{
+			var id = 'lte-r-' + f[0];
+			inputs[f[0]] = el('input', { type: 'text', id: id, className: 'lte-input', placeholder: f[2] ? 'e.g. ' + f[2] : '' });
+			inputs[f[0]].value = current[f[0]];
+			grid.appendChild(el('label', { 'for': id, text: f[1] }));
+			grid.appendChild(inputs[f[0]]);
+		});
+
+		var showOnLabel = el('input', { type: 'checkbox', id: 'lte-r-show' });
+		showOnLabel.checked = !isObj || value.getAttribute('lteLabel') !== 'off';
+
+		function apply()
+		{
+			var next = isObj ? value.cloneNode(true) : mxUtils.createXmlDocument().createElement('object');
+			var get = function (k) { return inputs[k].value.trim(); };
+
+			RATING_FIELDS.forEach(function (f) { next.setAttribute(f[0], get(f[0])); });
+
+			if (showOnLabel.checked)
+			{
+				next.removeAttribute('lteLabel');
+				next.setAttribute('label', ratingsLabel(get));
+			}
+			else
+			{
+				next.setAttribute('lteLabel', 'off');
+				next.setAttribute('label', get('tag') ? '<b>' + escapeHtml(get('tag')) + '</b>' : '');
+			}
+
+			model.beginUpdate();
+			try
+			{
+				model.setValue(cell, next);
+				if (!graph.isHtmlLabel(cell)) graph.setCellStyles('html', '1', [cell]);
+			}
+			finally
+			{
+				model.endUpdate();
+			}
+
+			ui.hideDialog();
+		}
+
+		var container = el('div', { className: 'lte-dialog' }, [
+			el('div', { className: 'lte-dialog-head' }, [el('h2', { text: 'Ratings' })]),
+			grid,
+			el('label', { className: 'lte-check', 'for': 'lte-r-show' }, [showOnLabel, ' Show ratings on the drawing (otherwise only the tag)']),
+			el('div', { className: 'lte-dialog-foot' }, [
+				el('div', { className: 'lte-usage', text: 'Empty fields are left off the drawing.' }),
+				el('div', { className: 'lte-actions' }, [
+					el('button', { className: 'lte-btn', onclick: function () { ui.hideDialog(); } }, [mxResources.get('cancel')]),
+					el('button', { className: 'lte-btn lte-btn-primary', onclick: apply }, [mxResources.get('apply')])
+				])
+			])
+		]);
+
+		container.addEventListener('keydown', function (evt)
+		{
+			if (evt.key === 'Enter' && evt.target.nodeName === 'INPUT') { evt.preventDefault(); apply(); }
+		});
+
+		ui.showDialog(container, 420, 560, true, true);
+		inputs.tag.focus();
+		inputs.tag.select();
+	}
+
 	function init(ui)
 	{
 		var session = new Session(ui);
@@ -966,6 +1203,11 @@
 		actions.addAction('lteOpenFile...', function () { openFromComputer(ui); });
 		actions.addAction('lteBackup', function () { backup(); });
 		actions.addAction('lteRestore...', function () { restore(ui); });
+		actions.addAction('lteRatings...', function ()
+		{
+			var cell = ui.editor.graph.getSelectionCell();
+			if (cell != null && ui.editor.graph.getModel().isVertex(cell)) showRatings(ui, cell);
+		});
 
 		// Autosave: every change is stored about a second later.
 		ui.editor.graph.model.addListener(mxEvent.CHANGE, function () { session.changed(); });
