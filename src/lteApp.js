@@ -36,6 +36,9 @@
 		'lteXref=Cross-references',
 		'lteNumberWires=Number wires',
 		'lteSimulate=Simulate',
+		'lteReadOnly=Read-only',
+		'lteReadOnlyOnOpen=Open diagrams read-only',
+		'lteSimpleMode=Simple mode',
 		'lteContents=Contents sheet',
 		'lteRenumberWires=Renumber all wires',
 		'lteOpenFile=Open from computer',
@@ -253,6 +256,13 @@
 			this.addMenuItems(menu, ['lteSimulate', '-', 'lteSheet', '-', 'lteAutoTags', 'lteRenumberTags', 'lteXref', '-', 'lteNumberWires', 'lteRenumberWires', '-', 'copyConnect', 'collapseExpand', '-', 'editDiagram'], parent);
 		})));
 
+		this.put('view', new Menu(mxUtils.bind(this, function (menu, parent)
+		{
+			this.addMenuItems(menu, ['lteReadOnly', 'lteReadOnlyOnOpen', 'lteSimpleMode', '-'].concat((this.editorUi.format != null) ? ['formatPanel'] : []).
+				concat(['outline', 'layers', '-', 'pageView', 'pageScale', '-', 'scrollbars', 'tooltips', '-',
+				'grid', 'guides', '-', 'connectionArrows', 'connectionPoints', '-', 'resetView', 'zoomIn', 'zoomOut'], parent));
+		})));
+
 		this.put('help', new Menu(mxUtils.bind(this, function (menu, parent)
 		{
 			this.addMenuItems(menu, ['help', '-', 'about'], parent);
@@ -434,6 +444,7 @@
 		{
 			if (rec == null) throw new Error('This diagram no longer exists.');
 			self.load(rec.xml, rec);
+			if (pref(READ_ONLY_KEY)) setReadOnly(self.ui, true);
 
 			return rec;
 		});
@@ -2005,6 +2016,113 @@
 		]);
 
 		ui.showDialog(container, 520, 460, true, true);
+	}
+
+	// ------------------------------------------------------------------ read-only and simple mode
+
+	var READ_ONLY_KEY = 'lte-read-only-on-open', SIMPLE_KEY = 'lte-simple-mode';
+
+	function pref(key) { try { return localStorage.getItem(key) === '1'; } catch (e) { return false; } }
+	function setPref(key, on) { try { localStorage.setItem(key, on ? '1' : '0'); } catch (e) { /* private mode */ } }
+
+	/** Read-only: no editing, panels hidden, drag to pan; a bar offers Edit. */
+	function setReadOnly(ui, on)
+	{
+		var graph = ui.editor.graph;
+		if (!!ui.lteReadOnly === !!on) return;
+
+		if (on)
+		{
+			if (ui.lteSimulator != null) ui.lteSimulator.stop();
+			if (graph.isEditing()) graph.stopEditing();
+			graph.clearSelection();
+
+			ui.lteReadOnly = { split: ui.hsplitPosition, format: ui.formatWidth > 0, pan: graph.panningHandler.useLeftButtonForPanning };
+			graph.setEnabled(false);
+			graph.panningHandler.useLeftButtonForPanning = true;
+			showEditMenus(ui, false);
+			document.body.classList.add('lte-readonly');
+			ui.hsplitPosition = 0;
+			ui.toggleFormatPanel(false);
+			ui.refresh();
+
+			var bar = ui.lteReadOnlyBar = el('div', { className: 'lte-sim-bar lte-ro-bar', role: 'status' }, [
+				el('div', { className: 'lte-sim-head' }, [
+					el('strong', { text: 'Read-only' }),
+					el('span', { className: 'lte-sim-hint', text: 'Drag to move around, wheel or toolbar to zoom.' }),
+					el('button', { className: 'lte-btn lte-btn-primary', onclick: function () { setReadOnly(ui, false); } }, ['Edit'])
+				])
+			]);
+			ui.diagramContainer.parentNode.appendChild(bar);
+			bar.style.left = (ui.diagramContainer.offsetLeft + 12) + 'px';
+			bar.style.top = (ui.diagramContainer.offsetTop + 10) + 'px';
+		}
+		else
+		{
+			var was = ui.lteReadOnly;
+			ui.lteReadOnly = null;
+			graph.setEnabled(true);
+			graph.panningHandler.useLeftButtonForPanning = was.pan;
+			showEditMenus(ui, true);
+			document.body.classList.remove('lte-readonly');
+			ui.hsplitPosition = was.split;
+			ui.toggleFormatPanel(was.format);
+			ui.refresh();
+			if (ui.lteReadOnlyBar && ui.lteReadOnlyBar.parentNode) ui.lteReadOnlyBar.parentNode.removeChild(ui.lteReadOnlyBar);
+			ui.lteReadOnlyBar = null;
+		}
+	}
+
+	// Read-only and the simulator leave the diagram alone: no shortcuts, no undo/redo, and model changes are dropped
+	// (loading a sheet still works). The Edit, Arrange and Extras menus are hidden while read-only.
+	function installReadOnlyGuards(ui)
+	{
+		var session = ui.lteSession, editor = ui.editor, model = editor.graph.getModel();
+		var blocked = function () { return ui.lteReadOnly != null || ui.lteSimulator != null; };
+
+		var isEnabledForEvent = ui.keyHandler.isEnabledForEvent;
+		ui.keyHandler.isEnabledForEvent = function () { return !blocked() && isEnabledForEvent.apply(this, arguments); };
+
+		var execute = model.execute;
+		model.execute = function () { if (ui.lteReadOnly == null || session.loading) return execute.apply(this, arguments); };
+
+		['addSheet', 'duplicateSheet', 'deleteSheet', 'renameSheet', 'moveSheet'].forEach(function (name)
+		{
+			var fn = session[name];
+			session[name] = function () { if (ui.lteReadOnly == null) return fn.apply(this, arguments); };
+		});
+
+		['undo', 'redo'].forEach(function (name)
+		{
+			var fn = ui[name];
+			ui[name] = function () { if (!blocked()) return fn.apply(this, arguments); };
+		});
+	}
+
+	function showEditMenus(ui, show)
+	{
+		if (ui.menubar == null) return;
+
+		Array.prototype.forEach.call(ui.menubar.container.querySelectorAll('a.geItem'), function (a)
+		{
+			if (/^(Edit|Arrange|Extras)$/.test(a.textContent.trim())) a.style.display = show ? '' : 'none';
+		});
+	}
+
+	// Simple mode: only the search and our electrical palettes; the general drawing palettes are hidden.
+	var SIMPLE_KEEP = /^(search|lteSwitching|lteControl)$/;
+
+	function applySimpleMode(ui)
+	{
+		var palettes = (ui.sidebar && ui.sidebar.palettes) || {};
+		var on = pref(SIMPLE_KEY);
+
+		Object.keys(palettes).forEach(function (id)
+		{
+			var p = palettes[id];
+			if (p == null || SIMPLE_KEEP.test(id)) return;
+			p.forEach(function (elt) { if (elt != null) elt.style.display = on ? 'none' : ''; });
+		});
 	}
 
 	// ------------------------------------------------------------------ About
@@ -4228,9 +4346,21 @@
 		}
 
 		actions.addAction('lteNumberWires', function () { runNumberWires(false); });
-		var simAction = actions.addAction('lteSimulate...', function () { showSimulationChecklist(ui); }, );
+		var simAction = actions.addAction('lteSimulate...', function () { showSimulationChecklist(ui); });
 		simAction.setToggleAction(true);
 		simAction.setSelectedCallback(function () { return ui.lteSimulator != null; });
+
+		var roAction = actions.addAction('lteReadOnly', function () { setReadOnly(ui, !ui.lteReadOnly); });
+		roAction.setToggleAction(true);
+		roAction.setSelectedCallback(function () { return ui.lteReadOnly != null; });
+		var roOpenAction = actions.addAction('lteReadOnlyOnOpen', function () { setPref(READ_ONLY_KEY, !pref(READ_ONLY_KEY)); });
+		roOpenAction.setToggleAction(true);
+		roOpenAction.setSelectedCallback(function () { return pref(READ_ONLY_KEY); });
+		var simpleAction = actions.addAction('lteSimpleMode', function () { setPref(SIMPLE_KEY, !pref(SIMPLE_KEY)); applySimpleMode(ui); });
+		simpleAction.setToggleAction(true);
+		simpleAction.setSelectedCallback(function () { return pref(SIMPLE_KEY); });
+		applySimpleMode(ui);
+		installReadOnlyGuards(ui);
 		actions.addAction('lteRenumberWires...', function ()
 		{
 			if (mxUtils.confirm('Renumber every wire on every sheet? Printed numbers will no longer match. Undo reverts this sheet; File → Open → History has the diagram as it was.')) runNumberWires(true);
@@ -4257,7 +4387,7 @@
 		{
 			var cell = evt.getProperty('cell');
 
-			if (cell != null && isSheetCell(graph0, cell))
+			if (cell != null && isSheetCell(graph0, cell) && graph0.isEnabled())
 			{
 				evt.consume();
 				showSheetDialog(ui);

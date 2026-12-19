@@ -22,6 +22,8 @@ Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
 | Terminal plan | File → Terminal plan…: strip, terminal, wire numbers, connected to, sheet. Excel, CSV, copy, insert table. |
 | Legend sheet | File → Legend sheet: a new sheet with every kind of symbol used, drawn, with its name. |
 | Circuit simulator | Extras → Simulate…: a checklist of what can be simulated, then click pushbuttons (held while the mouse is down), E-stops, switches, breakers, fuses and overloads. Coils pull in, contacts change over, on-/off-delay timer relays switch after their set time, motors run, lamps light; live wires turn red, return wires blue, closed contacts green. Reports shorts and circuits that never settle. Symbols it can't simulate are faded. Runs in the browser and never changes the diagram. |
+| Read-only mode | View → Read-only: panels and the Edit/Arrange/Extras menus hidden, drag to pan, nothing can change; Edit button to go back. View → Open diagrams read-only opens every diagram this way first. |
+| Simple mode | View → Simple mode: only the Switching devices and Control panel (IEC) palettes (search still finds everything). Remembered in this browser. |
 | Autosave in the browser | IndexedDB, about a second after each change. |
 | My diagrams | Open, rename, duplicate, delete, search, thumbnails. |
 | Version history | Last 10 versions per diagram; restoring keeps the current one. |
@@ -38,8 +40,6 @@ Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
 | Symbols from our ECDs | ongoing | Compare our drawings' symbols (e.g. LCP-EX-0101) with the library and add what is missing. Needs the PDF uploaded to this session. |
 | Edit connection points | later | Add, move or delete a symbol's connection points. |
 | Units and ruler, measure tool | later | mm/cm/in display, ruler around the sheet, distance measuring. |
-| Read-only view mode | later | Open a diagram for viewing first, with an Edit button. |
-| Simple mode | later | Hide drawing tools not needed for electrical diagrams. |
 | Team sharing without accounts | later | For example a shared network folder or a small team server. To be decided. |
 
 ## Not planned

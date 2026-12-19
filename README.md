@@ -69,6 +69,9 @@ To host it for the team, copy the folder to any static web host or internal web 
   get three phases, lamps light, and timer relays switch after the time in their Setting (5 s, 500 ms, 2 min). Live wires turn red, return wires blue, closed contacts green, and a log shows what
   changed. Shorts and circuits that never settle are reported. Reset puts everything back to its start position; Stop
   leaves the mode. It runs in the browser and never changes the diagram.
+- **Read-only and simple mode:** View → Read-only shows the diagram without panels or editing (drag to move around;
+  Edit goes back). View → Open diagrams read-only makes that the way every diagram opens. View → Simple mode keeps only
+  the Switching devices and Control panel (IEC) palettes; the search still finds every symbol.
 - **Autosave:** every change is stored about a second later. The status in the menu bar shows "All changes saved".
 - **My diagrams** (File → Open): open, rename, duplicate, delete, search, and see each diagram's version history.
   The last 10 versions are kept, and restoring one keeps the current version.

@@ -266,3 +266,5 @@
 .lte-sim-items { overflow: auto; flex: 1 1 auto; }
 .lte-sim-items h3 { font-size: 13px; margin: 10px 0 2px; }
 .lte-sim-items p { margin: 0; color: #374151; }
+.lte-ro-bar { border-left-color: #2563eb; }
+.lte-readonly .lte-tab-add { display: none; }
