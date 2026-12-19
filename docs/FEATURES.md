@@ -1,0 +1,46 @@
+# LTE ECD Editor — features
+
+Status of each feature. "Phase" points to [PLAN.md](PLAN.md).
+
+## Done
+
+| Feature | Notes |
+| --- | --- |
+| Diagram editor | Shapes, connectors, text, layers, grid, zoom, undo/redo, copy/paste, align, group, find shapes. |
+| Electrical symbol libraries | 527 IEC/ANSI symbols in 24 libraries, plus 18 parametric switching devices. |
+| Control panel (IEC) symbols | 45 of our own: AC/DC sources and `~`/`=` marks, 3PH/1PH supplies, main supply terminals (L1 L2 L3 N PE, 24 V DC), contactors, MCCB/MCB, motor protection breakers, overload relays, switch disconnector with fuses, NO/NC/changeover contacts, pushbuttons, E-stop, selector switch, coils, lamps, heater, 3~ motor, terminals, terminal strip, VFD, AC/DC power supply, SSR, phase monitoring relay, SPD, PLC CPU, DI/DO/AI/AO modules, Ethernet switch. Terminals are named connection points (A1, 13, L1, U1 …). |
+| Ratings | Right-click a symbol → Ratings…: tag, description, voltage, frequency, phases, current, power, setting, coil voltage, breaking capacity, manufacturer, part number. Shown next to the symbol, saved in the diagram. |
+| Autosave in the browser | IndexedDB, about a second after each change. |
+| My diagrams | Open, rename, duplicate, delete, search, thumbnails. |
+| Version history | Last 10 versions per diagram; restoring keeps the current one. |
+| Backup and restore | All diagrams in one `.json` file. Moves diagrams between computers and teammates. |
+| Open and import | `.xml` and `.drawio` files (plain or compressed, first page). |
+| Export | PNG, JPG, PDF, SVG, XML, made in the browser. Print. |
+| Offline and private | No server, no accounts, no analytics, no external requests. |
+| Live site | GitHub Pages: https://kemave-arch.github.io/lte-ecd-editor/ |
+
+## Planned
+
+| Feature | Phase | What it does |
+| --- | --- | --- |
+| Bill of materials (BOM) | 1 | Lists every symbol that has a tag or part number: tag, description, ratings, manufacturer, part number, quantity. Groups identical parts. Export CSV (Excel), copy, or insert as a table on the sheet. |
+| Auto tags | 1 | New symbols get the next free tag of their kind (-Q1, -Q2, -K1 …). Renumber command. |
+| Sheet frame and title block | 1 | A4–A0 frames with zone markers and a title block: project, customer, drawing number, sheet, revision, date, drawn/checked/approved. |
+| Ratings in the format panel | 1 | Edit ratings in the right-hand panel without opening a dialog. |
+| Multi-sheet projects | 2 | One diagram with many sheets (an ECD has dozens), sheet numbers, a table of contents. |
+| Cross-references | 2 | Coil -K1 shows where its contacts are (sheet/zone), contacts show where the coil is. Off-sheet arrows for wires that continue on another sheet. |
+| Wire and potential numbers | 2 | Number wires automatically. Potentials (L1, N, +24V, 0V) carried across sheets. |
+| Terminal plan | 2 | Terminal strip report: terminal, wire in, wire out, destination. |
+| Legend sheet | 2 | Every symbol used, drawn, with its name. |
+| Circuit simulator | 3 | Simulate control circuits: switch the supply on, press pushbuttons, see coils pull in, contacts change over, lamps light, and live wires coloured. |
+| Symbols from our ECDs | ongoing | Compare our drawings' symbols (e.g. LCP-EX-0101) with the library and add what is missing. Needs the PDF uploaded to this session. |
+| Edit connection points | later | Add, move or delete a symbol's connection points. |
+| Units and ruler, measure tool | later | mm/cm/in display, ruler around the sheet, distance measuring. |
+| Read-only view mode | later | Open a diagram for viewing first, with an Edit button. |
+| Simple mode | later | Hide drawing tools not needed for electrical diagrams. |
+| Team sharing without accounts | later | For example a shared network folder or a small team server. To be decided. |
+
+## Not planned
+
+AI text-to-diagram, AI image or PDF import, user accounts, cloud storage on third-party services (e.g. Supabase),
+analytics or tracking, ads.

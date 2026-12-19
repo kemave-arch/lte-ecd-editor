@@ -1,0 +1,73 @@
+# LTE ECD Editor — plan
+
+Feature list and status: [FEATURES.md](FEATURES.md).
+
+## Ground rules
+
+- **Our own work.** LTE ECD Editor is built from open-source parts (mxGraph, draw.io stencils; see
+  `THIRD_PARTY_NOTICES.md`) and our own code. Another product may be used as a checklist of feature *names* only. Its
+  code, symbols, texts, templates and branding are never copied, and the app never calls its servers.
+- **Offline first.** Everything runs in the browser. Diagrams live in IndexedDB. No accounts, no third-party services,
+  no external assets (Lucide or Tailwind would be the only exceptions, and only if used).
+- **Standards.** Symbols follow IEC 60617 and device letter codes follow IEC 81346 (-Q, -K, -F, -S, -X, -M, -U, -G …).
+- **Every change is checked** in a headless browser (load, save, reload, export, no errors, no external requests)
+  before it is pushed. Pushing to `main` updates the live site.
+
+## Phase 1 — data on symbols (next)
+
+1. **Bill of materials**
+   - Reads the open diagram: every vertex whose value carries Ratings (tag, description, ratings, manufacturer, part
+     number). Symbols without data are listed by shape name, so nothing is silently dropped.
+   - Groups by manufacturer + part number (or by symbol + ratings when there is no part number), with quantity and the
+     list of tags (`-K1, -K2, -K5`).
+   - Dialog (File → Bill of materials…) with the table, sort and filter. Export CSV (opens in Excel), copy to clipboard,
+     insert as a table on the sheet.
+   - Done when: a test diagram with 10 symbols gives the expected rows, the CSV opens in Excel with correct columns
+     and UTF-8 text, and the inserted table survives save and reload.
+2. **Auto tags:** a new symbol gets the next free tag of its letter code. "Renumber tags" goes left to right, top to
+   bottom. Done when inserting three contactors gives -K1, -K2, -K3 and renumbering is one undo step.
+3. **Sheet frame and title block:** frames A4–A0 landscape, 10 mm border, zone markers, title block fields stored like
+   Ratings and edited in a dialog. Exports and prints at the right size.
+4. **Ratings in the format panel**, as a tab next to Style/Text/Arrange.
+
+## Phase 2 — ECD projects
+
+1. **Multi-sheet projects:** one file, many sheets, sheet numbers and a contents sheet. Builds on the editor's
+   pages; the storage and export code learn to handle all pages (today: first page only when opening draw.io files).
+2. **Cross-references:** contacts linked to their coil by tag. The coil shows a contact mirror (NO/NC with sheet.zone),
+   each contact shows the coil's sheet.zone. Off-sheet connectors with target sheet.zone.
+3. **Wire and potential numbers:** automatic wire numbers per sheet; potentials (L1, L2, L3, N, PE, +24V, 0V) named
+   on supply symbols and carried along connected wires.
+4. **Reports:** terminal plan per terminal strip, cable list, legend sheet. Same export choices as the BOM.
+
+## Phase 3 — circuit simulator
+
+Simulates control circuits made from the Control panel (IEC) symbols.
+
+- **Model:** wires and named terminals form a netlist. Each symbol has a simulation role from its shape: source
+  (AC/DC source, supply, supply terminals, PSU outputs), switch (breaker, disconnector, fuse), contact (NO, NC,
+  changeover, linked to a coil by tag), actuator (pushbutton momentary, E-stop and selector latching), load (coil,
+  lamp, heater, motor).
+- **Solver:** join nets through closed contacts. A load is energised when it bridges a live potential and its return
+  (L–N, +24V–0V). Energised coils change their contacts. Repeat until nothing changes, and report a circuit that keeps
+  flipping (e.g. a contact that switches its own coil off) instead of looping forever.
+- **Interface:** Simulate mode in the toolbar. Click a pushbutton to press it while the mouse is held, click a switch or
+  E-stop to toggle it. Live wires turn red, energised coils and lamps light up. A step log lists what changed. Leaving
+  the mode restores the diagram exactly as it was; simulation never edits the diagram.
+- **Not covered:** current, voltage drop, timing other than simple on/off-delay timers, power electronics (VFD, SSR
+  internals). These are drawn as blocks with defined inputs and outputs.
+- Done when: a start/stop circuit with a holding contact, an overload contact and an E-stop behaves correctly in a
+  test, including restart after an E-stop reset.
+
+## Ongoing
+
+- **Symbols from our ECDs:** compare LCP-EX-0101 (and the other sheets in the shared Drive folder) with the library.
+  The PDF is 13 MB, over the Drive connector's limit, so it needs uploading to the session (or just its legend and a
+  few schematic pages). Missing symbols are drawn as our own in `tools/make_control_stencils.py`.
+- **Licenses:** add the MIT (pako) and LGPL (jscolor) texts to `LICENSES/`, and choose a license for our own code
+  before sharing the app outside the team.
+
+## Later
+
+Edit connection points, units and ruler, measure tool, read-only view mode, a simple mode that hides drawing tools
+the team doesn't need, and a way to share diagrams in the team without accounts (shared folder or small team server).

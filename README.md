@@ -37,6 +37,10 @@ To host it for the team, copy the folder to any static web host or internal web 
 - **Backup:** My diagrams → Back up all diagrams downloads one `.json` file, and Restore from backup loads it back. This is
   how diagrams move to another computer or browser, or get shared with a teammate.
 
+## Roadmap
+
+See [docs/FEATURES.md](docs/FEATURES.md) for what is done and planned, and [docs/PLAN.md](docs/PLAN.md) for the plan.
+
 ## Where diagrams live
 
 Each person's diagrams stay in their own browser profile, on their own computer. Clearing site data in the browser
