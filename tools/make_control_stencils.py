@@ -307,6 +307,16 @@ s.rect(3, 20, 24, 20)
 s.path([(15, 0), (15, 20)], [(15, 40), (15, 60)])
 s.con('A1', 15, 0); s.con('A2', 15, 60)
 
+# Timer relay coils (IEC 60617): on-delay has a box with a cross beside the coil, off-delay a filled box.
+for name, filled in (('Timer Coil On Delay', False), ('Timer Coil Off Delay', True)):
+    s = add(Shape(name, 44, 60))
+    s.rect(3, 20, 24, 20)
+    s.rect(27, 20, 14, 20, fill=filled)
+    if not filled:
+        s.path([(27, 20), (41, 40)], [(41, 20), (27, 40)])
+    s.path([(15, 0), (15, 20)], [(15, 40), (15, 60)])
+    s.con('A1', 15, 0); s.con('A2', 15, 60)
+
 s = add(Shape('Indicator Lamp', 30, 60))
 s.circle(15, 30, 10)
 s.path([(7.93, 22.93), (22.07, 37.07)], [(22.07, 22.93), (7.93, 37.07)])

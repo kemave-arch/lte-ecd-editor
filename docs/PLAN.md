@@ -47,7 +47,7 @@ Feature list and status: [FEATURES.md](FEATURES.md).
 Simulates control circuits made from the Control panel (IEC) symbols. Done: Extras → Simulate… shows the checklist,
 then runs the circuit in the browser. Tested with a start/stop circuit (holding contact, overload contact, E-stop,
 restart after reset), a 3-phase motor behind the contactor, a lamp on a second contact, and a coil that switches
-itself off (reported as never settling). Timers are not simulated yet.
+itself off (reported as never settling). On-delay and off-delay timer relays run with the time set in Ratings.
 
 What was planned:
 
@@ -73,7 +73,7 @@ What was planned:
 
 ## Next
 
-- **Simulator extras:** on-delay/off-delay timer symbols, PLC I/O as inputs and outputs that can be forced by hand.
+- **Simulator extras:** PLC I/O as inputs and outputs that can be forced by hand.
 
 ## Ongoing
 

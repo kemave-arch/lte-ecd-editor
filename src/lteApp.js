@@ -1377,6 +1377,8 @@
 	var SIM = {
 		ac_source: { source: { '1': 'L', '2': 'N' } },
 		coil: { load: ['A1', 'A2'] },
+		timer_coil_on_delay: { load: ['A1', 'A2'], timer: 'on' },
+		timer_coil_off_delay: { load: ['A1', 'A2'], timer: 'off' },
 		indicator_lamp: { load: ['X1', 'X2'] },
 		heater: { load: ['1', '2'] },
 		motor_3_phase: { motor: ['U1', 'V1', 'W1'] },
@@ -1510,7 +1512,8 @@
 				{
 					var d = device(own, spec, tag || symbolName('mxgraph.lte.control.' + shape, style));
 					deviceTags[own] = true;
-					c.cellInfo[key] = { role: spec.act ? 'switch' : (spec.load || spec.motor || spec.phases) ? 'load' : spec.source ? 'source' : 'other', device: own, act: spec.act };
+					if (spec.timer) { d.timer = spec.timer; d.delay = parseDelay(mxUtils.isNode(cell.value) ? cell.value.getAttribute('setting') : ''); }
+					c.cellInfo[key] = { role: spec.act ? 'switch' : (spec.load || spec.motor || spec.phases) ? 'load' : spec.source ? 'source' : 'other', device: own, act: spec.act, shape: shape };
 					if (spec.act != null) d.cells = (d.cells || []).concat([key]);
 				}
 
@@ -1555,6 +1558,23 @@
 		});
 
 		return c;
+	}
+
+	// "5 s", "500 ms", "1.5 min", "2" (seconds) → milliseconds; 1 s when nothing usable is set.
+	function parseDelay(text)
+	{
+		var m = /(\d+(?:[.,]\d+)?)\s*(ms|s|sec|min|m|h)?\b/i.exec(String(text || ''));
+		if (m == null) return 1000;
+
+		var n = parseFloat(m[1].replace(',', '.'));
+		var unit = (m[2] || 's').toLowerCase();
+
+		return Math.round(n * ({ ms: 1, s: 1000, sec: 1000, min: 60000, m: 60000, h: 3600000 }[unit]));
+	}
+
+	function delayText(ms)
+	{
+		return (ms >= 60000 && ms % 60000 === 0) ? (ms / 60000) + ' min' : (ms >= 1000 ? (ms / 1000) + ' s' : ms + ' ms');
 	}
 
 	function differentPotentials(A, B)
@@ -1617,7 +1637,30 @@
 			Object.keys(next).forEach(function (k)
 			{
 				var d = c.devices[k];
-				if (d != null && d.act == null && d.active !== next[k])
+				if (d == null || d.act != null) return;
+
+				d.energised = next[k];
+
+				if (d.timer != null)
+				{
+					// The output follows the coil after a delay: on-delay when switching on, off-delay when switching off.
+					var delayed = (d.timer === 'on') ? next[k] : !next[k];
+
+					if (!delayed)
+					{
+						d.pending = null;
+						if (d.active !== next[k]) { d.active = next[k]; changed = true; changes.push((d.tag || k) + (d.active ? ' on' : ' off')); }
+					}
+					else if (d.active !== next[k] && d.pending == null)
+					{
+						d.pending = { at: Date.now() + d.delay, to: next[k] };
+						changes.push((d.tag || k) + ' timing ' + delayText(d.delay));
+					}
+
+					return;
+				}
+
+				if (d.active !== next[k])
 				{
 					d.active = next[k];
 					changed = true;
@@ -1707,6 +1750,8 @@
 	{
 		var graph = this.graph;
 
+		clearTimeout(this.timer);
+
 		graph.container.removeEventListener('mousedown', this.onDown, true);
 		window.removeEventListener('mouseup', this.onUp, true);
 		this.restoreShowSheet();
@@ -1721,7 +1766,8 @@
 	Simulator.prototype.reset = function ()
 	{
 		var devs = this.circuit.devices;
-		Object.keys(devs).forEach(function (k) { devs[k].active = !!devs[k].start; });
+		Object.keys(devs).forEach(function (k) { devs[k].active = !!devs[k].start; devs[k].pending = null; devs[k].energised = false; });
+		clearTimeout(this.timer);
 		this.log = [];
 		this.note('Reset');
 		this.solve();
@@ -1770,7 +1816,9 @@
 			else
 			{
 				d.active = !d.active;
-				this.note((d.tag || '') + (d.start ? (d.active ? ' switched on' : ' switched off') : (d.active ? ' operated' : ' reset')));
+				var words = { emergency_stop: ['pressed', 'released'], thermal_overload_relay_3p: ['tripped', 'reset'], selector_switch_no: ['on', 'off'] }[info.shape] ||
+					(d.start ? ['switched on', 'switched off'] : ['operated', 'reset']);
+				this.note((d.tag || '') + ' ' + words[d.active ? 0 : 1]);
 			}
 
 			this.solve();
@@ -1792,6 +1840,36 @@
 		r.changes.forEach(function (ch) { self.note(ch); });
 		this.paint();
 		this.renderBar();
+		this.schedule();
+	};
+
+	// Timer relays: wake up when the next one runs out, switch it, and solve again.
+	Simulator.prototype.schedule = function ()
+	{
+		var self = this, devs = this.circuit.devices;
+		var next = Infinity;
+
+		clearTimeout(this.timer);
+		Object.keys(devs).forEach(function (k) { if (devs[k].pending != null) next = Math.min(next, devs[k].pending.at); });
+		if (next === Infinity) return;
+
+		this.timer = setTimeout(function ()
+		{
+			var now = Date.now();
+
+			Object.keys(devs).forEach(function (k)
+			{
+				var d = devs[k];
+				if (d.pending != null && d.pending.at <= now + 5)
+				{
+					d.active = d.pending.to;
+					d.pending = null;
+					self.note((d.tag || k) + (d.active ? ' on' : ' off') + ' (timer)');
+				}
+			});
+
+			self.solve();
+		}, Math.max(0, next - Date.now()));
 	};
 
 	Simulator.prototype.renderBar = function ()
@@ -1865,7 +1943,7 @@
 
 			if (info.role === 'load')
 			{
-				if (d.active || r.psuOn[si + ':' + id])
+				if ((d.timer != null ? d.energised : d.active) || r.psuOn[si + ':' + id])
 				{
 					var lamp = /indicator_lamp/.test(model.getStyle(cell));
 					looks[id] = lamp ? { strokeColor: '#d97706', fillColor: '#fde68a', strokeWidth: 2 } : { strokeColor: '#dc2626', fillColor: '#fee2e2', strokeWidth: 2 };
@@ -2380,6 +2458,8 @@
 		['Emergency Stop', 55, 60, 'Emergency stop', 'emergency stop e-stop mushroom', { tag: '-S0', description: 'Emergency stop' }],
 		['Selector Switch NO', 50, 60, 'Selector switch', 'selector switch rotary', { tag: '-S3' }],
 		['Coil', 30, 60, 'Coil (contactor / relay)', 'coil contactor relay', { tag: '-K1', coilVoltage: '24 V DC' }],
+		['Timer Coil On Delay', 44, 60, 'Timer relay, on-delay', 'timer relay coil on delay ton pull in delayed', { tag: '-K1', coilVoltage: '24 V DC', setting: '5 s' }],
+		['Timer Coil Off Delay', 44, 60, 'Timer relay, off-delay', 'timer relay coil off delay tof drop out release delayed', { tag: '-K1', coilVoltage: '24 V DC', setting: '5 s' }],
 		['Indicator Lamp', 30, 60, 'Indicator lamp', 'indicator lamp pilot light signal', { tag: '-P1', voltage: '24 V DC' }],
 		['Heater', 30, 60, 'Heater', 'heater heating element', { tag: '-E1', voltage: '230 V', power: '1 kW' }],
 		['Motor 3 Phase', 66, 62, 'Motor 3~', 'motor three phase induction', { tag: '-M1', voltage: '400 V', frequency: '50 Hz', power: '0.75 kW' }],

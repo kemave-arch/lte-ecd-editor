@@ -20,9 +20,9 @@ To host it for the team, copy the folder to any static web host or internal web 
 
 - **Electrical symbols:** 527 IEC/ANSI symbols in 24 libraries, plus parametric switching devices (breakers,
   fuses, disconnectors, isolators, contacts, selector switches, timers). The shape search finds them too.
-- **Control panel (IEC):** 47 of our own IEC 60617-style symbols for panel schematics: AC/DC sources and the `~`/`=`
+- **Control panel (IEC):** 49 of our own IEC 60617-style symbols for panel schematics: AC/DC sources and the `~`/`=`
   marks, 3PH/1PH supply feeds and main supply terminals (L1 L2 L3 N PE, 24 V DC), contactors, MCCB/MCB, motor protection
-  breakers, overload relays, switch disconnector with fuses, NO/NC/changeover contacts, pushbuttons, E-stop, coils,
+  breakers, overload relays, switch disconnector with fuses, NO/NC/changeover contacts, pushbuttons, E-stop, coils, on-/off-delay timer relays,
   lamps, heater, 3~ motor, terminals, cable, off-sheet connector, VFD, AC/DC power supply, SSR, phase monitoring relay, SPD, PLC CPU and I/O modules,
   Ethernet switch. Every terminal is a connection point named like the device terminal (A1, 13, L1, U1 ...).
 - **Ratings:** select a symbol and open the Ratings tab of the right-hand panel (or right-click → Ratings…) to set its tag, description, voltage, frequency, phases, current,
@@ -66,7 +66,7 @@ To host it for the team, copy the folder to any static web host or internal web 
   can't simulate (faded during the simulation), contacts without a coil and loose wire ends. Then click the diagram:
   a pushbutton is pressed while the mouse button is held; E-stops, selector switches, breakers, fuses and overload
   relays toggle. Coils pull in and their contacts (linked by tag, on any sheet) change over, 3~ motors run when they
-  get three phases, lamps light. Live wires turn red, return wires blue, closed contacts green, and a log shows what
+  get three phases, lamps light, and timer relays switch after the time in their Setting (5 s, 500 ms, 2 min). Live wires turn red, return wires blue, closed contacts green, and a log shows what
   changed. Shorts and circuits that never settle are reported. Reset puts everything back to its start position; Stop
   leaves the mode. It runs in the browser and never changes the diagram.
 - **Autosave:** every change is stored about a second later. The status in the menu bar shows "All changes saved".
