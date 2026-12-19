@@ -85,5 +85,5 @@ What was planned:
 
 ## Later
 
-Edit connection points, units and ruler, measure tool, and a way to share diagrams in the team without accounts
-(shared folder or small team server). Read-only mode and simple mode are done (View menu).
+Edit connection points, units and ruler, and a way to share diagrams in the team without accounts
+(shared folder or small team server). Read-only mode, simple mode and the measure tool are done (View menu).

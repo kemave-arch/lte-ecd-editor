@@ -72,6 +72,8 @@ To host it for the team, copy the folder to any static web host or internal web 
 - **Read-only and simple mode:** View → Read-only shows the diagram without panels or editing (drag to move around;
   Edit goes back). View → Open diagrams read-only makes that the way every diagram opens. View → Simple mode keeps only
   the Switching devices and Control panel (IEC) palettes; the search still finds every symbol.
+- **Measure:** View → Measure, then drag on the drawing: the distance shows in mm with its horizontal and vertical
+  parts. Shift keeps the line at 0/45/90°, Alt ignores the grid, Esc stops.
 - **Autosave:** every change is stored about a second later. The status in the menu bar shows "All changes saved".
 - **My diagrams** (File → Open): open, rename, duplicate, delete, search, and see each diagram's version history.
   The last 10 versions are kept, and restoring one keeps the current version.

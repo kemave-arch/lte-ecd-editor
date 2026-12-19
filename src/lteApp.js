@@ -39,6 +39,7 @@
 		'lteReadOnly=Read-only',
 		'lteReadOnlyOnOpen=Open diagrams read-only',
 		'lteSimpleMode=Simple mode',
+		'lteMeasure=Measure',
 		'lteContents=Contents sheet',
 		'lteRenumberWires=Renumber all wires',
 		'lteOpenFile=Open from computer',
@@ -258,7 +259,7 @@
 
 		this.put('view', new Menu(mxUtils.bind(this, function (menu, parent)
 		{
-			this.addMenuItems(menu, ['lteReadOnly', 'lteReadOnlyOnOpen', 'lteSimpleMode', '-'].concat((this.editorUi.format != null) ? ['formatPanel'] : []).
+			this.addMenuItems(menu, ['lteReadOnly', 'lteReadOnlyOnOpen', 'lteSimpleMode', '-', 'lteMeasure', '-'].concat((this.editorUi.format != null) ? ['formatPanel'] : []).
 				concat(['outline', 'layers', '-', 'pageView', 'pageScale', '-', 'scrollbars', 'tooltips', '-',
 				'grid', 'guides', '-', 'connectionArrows', 'connectionPoints', '-', 'resetView', 'zoomIn', 'zoomOut'], parent));
 		})));
@@ -2124,6 +2125,112 @@
 			p.forEach(function (elt) { if (elt != null) elt.style.display = on ? 'none' : ''; });
 		});
 	}
+
+	// ------------------------------------------------------------------ measure tool
+
+	/** View → Measure: drag on the drawing to measure a distance in mm (Shift: horizontal, vertical or 45°). Esc or the
+	 *  menu item again ends it. Draws on the overlay only; the diagram is not changed. */
+	function Measure(ui)
+	{
+		var self = this, graph = ui.editor.graph;
+
+		this.ui = ui;
+		this.graph = graph;
+		this.start = null;
+		this.line = null;
+		this.text = null;
+		this.wasEnabled = graph.isEnabled();
+		graph.clearSelection();
+		graph.setEnabled(false);
+		graph.container.style.cursor = 'crosshair';
+
+		this.onDown = function (evt) { if (evt.button === 0) { evt.preventDefault(); evt.stopPropagation(); self.start = self.point(evt); self.draw(self.start); } };
+		this.onMove = function (evt) { if (self.start != null) { evt.preventDefault(); self.draw(self.point(evt), evt.shiftKey); } };
+		this.onUp = function () { self.start = null; };
+		this.onKey = function (evt) { if (evt.key === 'Escape') self.stop(); };
+
+		this.onView = function () { self.paint(); };
+		graph.view.addListener(mxEvent.SCALE, this.onView);
+		graph.view.addListener(mxEvent.TRANSLATE, this.onView);
+		graph.view.addListener(mxEvent.SCALE_AND_TRANSLATE, this.onView);
+
+		graph.container.addEventListener('mousedown', this.onDown, true);
+		window.addEventListener('mousemove', this.onMove, true);
+		window.addEventListener('mouseup', this.onUp, true);
+		window.addEventListener('keydown', this.onKey, true);
+	}
+
+	// Point in diagram units, snapped to the grid unless Alt is held.
+	Measure.prototype.point = function (evt)
+	{
+		var graph = this.graph, view = graph.view;
+		var pt = mxUtils.convertPoint(graph.container, evt.clientX, evt.clientY);
+		var x = pt.x / view.scale - view.translate.x, y = pt.y / view.scale - view.translate.y;
+
+		if (!evt.altKey && graph.isGridEnabled()) { x = graph.snap(x); y = graph.snap(y); }
+
+		return new mxPoint(x, y);
+	};
+
+	Measure.prototype.draw = function (end, constrain)
+	{
+		var graph = this.graph, view = graph.view, s = view.scale, t = view.translate;
+		var a = this.start, dx = end.x - a.x, dy = end.y - a.y;
+
+		if (constrain)
+		{
+			var ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4), len = Math.sqrt(dx * dx + dy * dy);
+			dx = Math.round(Math.cos(ang) * len); dy = Math.round(Math.sin(ang) * len);
+		}
+
+		var mm = function (v) { return (Math.abs(v) / MM).toFixed(1).replace(/\.0$/, ''); };
+
+		this.last = { a: a, b: new mxPoint(a.x + dx, a.y + dy),
+			label: mm(Math.sqrt(dx * dx + dy * dy)) + ' mm' + ((dx !== 0 && dy !== 0) ? '  (' + mm(dx) + ' × ' + mm(dy) + ')' : '') };
+		this.paint();
+	};
+
+	// Draws the last measurement at the current zoom and scroll.
+	Measure.prototype.paint = function ()
+	{
+		if (this.last == null) return;
+
+		var view = this.graph.view, s = view.scale, t = view.translate;
+		var a = this.last.a, b = this.last.b, label = this.last.label;
+		var pts = [new mxPoint((a.x + t.x) * s, (a.y + t.y) * s), new mxPoint((b.x + t.x) * s, (b.y + t.y) * s)];
+
+		if (this.line == null)
+		{
+			this.line = new mxPolyline(pts, '#dc2626', 1.5);
+			this.line.isDashed = true;
+			this.line.init(view.getOverlayPane());
+			this.text = new mxText(label, new mxRectangle(), mxConstants.ALIGN_LEFT, mxConstants.ALIGN_BOTTOM, '#dc2626', 'Helvetica', 12);
+			this.text.background = '#ffffff';
+			this.text.init(view.getOverlayPane());
+		}
+
+		this.line.points = pts;
+		this.line.redraw();
+		this.text.value = label;
+		this.text.bounds = new mxRectangle(pts[1].x + 8, pts[1].y - 8, 0, 0);
+		this.text.redraw();
+		this.ui.lteMeasured = label;
+	};
+
+	Measure.prototype.stop = function ()
+	{
+		var graph = this.graph;
+
+		graph.container.removeEventListener('mousedown', this.onDown, true);
+		window.removeEventListener('mousemove', this.onMove, true);
+		window.removeEventListener('mouseup', this.onUp, true);
+		window.removeEventListener('keydown', this.onKey, true);
+		graph.view.removeListener(this.onView);
+		if (this.line != null) { this.line.destroy(); this.text.destroy(); }
+		graph.container.style.cursor = '';
+		graph.setEnabled(this.wasEnabled);
+		this.ui.lteMeasure = null;
+	};
 
 	// ------------------------------------------------------------------ About
 
@@ -4361,6 +4468,14 @@
 		simpleAction.setSelectedCallback(function () { return pref(SIMPLE_KEY); });
 		applySimpleMode(ui);
 		installReadOnlyGuards(ui);
+
+		var measureAction = actions.addAction('lteMeasure', function ()
+		{
+			if (ui.lteMeasure != null) ui.lteMeasure.stop();
+			else if (ui.lteSimulator == null) ui.lteMeasure = new Measure(ui);
+		});
+		measureAction.setToggleAction(true);
+		measureAction.setSelectedCallback(function () { return ui.lteMeasure != null; });
 		actions.addAction('lteRenumberWires...', function ()
 		{
 			if (mxUtils.confirm('Renumber every wire on every sheet? Printed numbers will no longer match. Undo reverts this sheet; File → Open → History has the diagram as it was.')) runNumberWires(true);
