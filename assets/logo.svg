@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="LTE ECD Editor">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#1d4ed8"/>
+  <!-- single-line diagram: busbar, two feeders, a breaker on the left one -->
+  <g fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 9v9"/>
+    <path d="M14 18h36"/>
+    <path d="M22 18v8"/>
+    <path d="M22 26l6 9"/>
+    <path d="M22 37v10"/>
+    <path d="M42 18v29"/>
+  </g>
+  <circle cx="32" cy="9" r="3" fill="#ffffff"/>
+  <circle cx="22" cy="50" r="4.5" fill="none" stroke="#ffffff" stroke-width="3"/>
+  <!-- bolt -->
+  <path d="M45 39l-7 10h5l-2 8 8-11h-5l3-7z" fill="#f59e0b" stroke="#1d4ed8" stroke-width="1.2" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>LTE ECD Editor</title>
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<meta name="robots" content="noindex">
+	<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+	<link rel="stylesheet" type="text/css" href="vendor/grapheditor/styles/grapheditor.css">
+	<link rel="stylesheet" type="text/css" href="src/lte.css">
+	<script type="text/javascript">
+		// Everything is served from this folder: no server, no CDN, no account.
+		// Supported URL parameter: lang=de|se (English is the default).
+		var urlParams = (function(search)
+		{
+			var result = {};
+			new URLSearchParams(search).forEach(function(value, key) { result[key] = value; });
+			return result;
+		})(window.location.search);
+
+		window.mxBasePath = 'vendor/mxgraph';
+		window.RESOURCES_PATH = 'vendor/grapheditor/resources';
+		window.RESOURCE_BASE = 'vendor/grapheditor/resources/grapheditor';
+		window.STENCIL_PATH = 'stencils';
+		window.IMAGE_PATH = 'vendor/grapheditor/images';
+		window.STYLE_PATH = 'vendor/grapheditor/styles';
+		window.CSS_PATH = 'vendor/grapheditor/styles';
+		// The grapheditor's server endpoints are not used: save, open and export all happen in the browser.
+		window.SAVE_URL = window.OPEN_URL = window.EXPORT_URL = window.OPEN_FORM = null;
+		window.mxLoadResources = false;
+	</script>
+	<script type="text/javascript" src="vendor/grapheditor/js/Init.js"></script>
+	<script type="text/javascript" src="vendor/grapheditor/deflate/pako.min.js"></script>
+	<script type="text/javascript" src="vendor/grapheditor/deflate/base64.js"></script>
+	<script type="text/javascript" src="vendor/grapheditor/jscolor/jscolor.js"></script>
+	<script type="text/javascript" src="vendor/grapheditor/sanitizer/sanitizer.min.js"></script>
+	<script type="text/javascript" src="vendor/mxgraph/mxClient.js"></script>
+	<script type="text/javascript" src="vendor/grapheditor/js/EditorUi.js"></script>
+	<script type="text/javascript" src="vendor/grapheditor/js/Editor.js"></script>
+	<script type="text/javascript" src="vendor/grapheditor/js/Sidebar.js"></script>
+	<script type="text/javascript" src="vendor/grapheditor/js/Graph.js"></script>
+	<script type="text/javascript" src="vendor/grapheditor/js/Format.js"></script>
+	<script type="text/javascript" src="vendor/grapheditor/js/Shapes.js"></script>
+	<script type="text/javascript" src="vendor/grapheditor/js/Actions.js"></script>
+	<script type="text/javascript" src="vendor/grapheditor/js/Menus.js"></script>
+	<script type="text/javascript" src="vendor/grapheditor/js/Toolbar.js"></script>
+	<script type="text/javascript" src="vendor/grapheditor/js/Dialogs.js"></script>
+	<script type="text/javascript" src="vendor/drawio/mxElectrical.js"></script>
+	<script type="text/javascript" src="src/lteStore.js"></script>
+	<script type="text/javascript" src="src/lteApp.js"></script>
+</head>
+<body class="geEditor">
+	<script type="text/javascript">
+		LteApp.start();
+	</script>
+</body>
+</html>

@@ -1,0 +1,168 @@
+/* LTE ECD Editor — styles for the app's own dialogs and status. The editor itself uses vendor/grapheditor/styles. */
+
+:root {
+	--lte-blue: #1d4ed8;
+	--lte-blue-dark: #1e3a8a;
+	--lte-amber: #f59e0b;
+	--lte-text: #1f2937;
+	--lte-muted: #6b7280;
+	--lte-line: #e5e7eb;
+	--lte-hover: #f3f4f6;
+	--lte-danger: #b91c1c;
+}
+
+.lte-dialog {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	box-sizing: border-box;
+	font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+	color: var(--lte-text);
+	gap: 10px;
+}
+
+.lte-dialog h2 {
+	margin: 0;
+	font-size: 17px;
+	font-weight: 600;
+}
+
+.lte-dialog-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.lte-search {
+	width: 240px;
+	padding: 6px 10px;
+	border: 1px solid #d1d5db;
+	border-radius: 6px;
+	font: inherit;
+}
+
+.lte-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.lte-spacer { flex: 1; }
+
+.lte-btn {
+	padding: 6px 11px;
+	border: 1px solid #d1d5db;
+	border-radius: 6px;
+	background: #fff;
+	color: var(--lte-text);
+	font: inherit;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.lte-btn:hover { background: var(--lte-hover); }
+.lte-btn:focus-visible, .lte-name:focus-visible, .lte-thumb:focus-visible { outline: 2px solid var(--lte-blue); outline-offset: 1px; }
+
+.lte-btn-primary {
+	background: var(--lte-blue);
+	border-color: var(--lte-blue);
+	color: #fff;
+}
+
+.lte-btn-primary:hover { background: var(--lte-blue-dark); }
+.lte-btn-danger { color: var(--lte-danger); }
+.lte-btn-danger:hover { background: #fef2f2; border-color: #fca5a5; }
+
+.lte-list {
+	flex: 1;
+	overflow: auto;
+	border: 1px solid var(--lte-line);
+	border-radius: 8px;
+	min-height: 0;
+}
+
+.lte-item {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 8px 10px;
+	border-bottom: 1px solid var(--lte-line);
+}
+
+.lte-item:last-child { border-bottom: none; }
+.lte-item:hover { background: #fafafa; }
+.lte-item-open { background: #eff6ff; }
+.lte-item-open:hover { background: #e0ecff; }
+
+.lte-thumb {
+	flex: none;
+	width: 96px;
+	height: 64px;
+	padding: 0;
+	border: 1px solid var(--lte-line);
+	border-radius: 4px;
+	background: #fff;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+	cursor: pointer;
+}
+
+.lte-thumb img { max-width: 100%; max-height: 100%; }
+.lte-thumb-empty { color: #9ca3af; font-size: 11px; }
+
+.lte-meta { flex: 1; min-width: 0; }
+
+.lte-name, .lte-name-static {
+	display: block;
+	max-width: 100%;
+	padding: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	font-weight: 600;
+	color: var(--lte-text);
+	text-align: left;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.lte-name { cursor: pointer; }
+.lte-name:hover { color: var(--lte-blue); text-decoration: underline; }
+
+.lte-sub { color: var(--lte-muted); font-size: 12px; }
+
+.lte-actions { display: flex; gap: 4px; flex: none; }
+.lte-actions .lte-btn { padding: 4px 8px; font-size: 12px; }
+
+.lte-empty {
+	padding: 40px 20px;
+	text-align: center;
+	color: var(--lte-muted);
+}
+
+.lte-dialog-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.lte-usage { color: var(--lte-muted); font-size: 12px; }
+
+.lte-about {
+	align-items: center;
+	text-align: center;
+	justify-content: center;
+}
+
+.lte-about p { margin: 0; }
+.lte-about a { color: var(--lte-blue); }
+
+/* Save status in the menu bar */
+.lte-status { color: var(--lte-muted); }
+.lte-status-error { color: var(--lte-danger); font-weight: 600; }
