@@ -28,6 +28,7 @@
 		'lteRatings=Ratings',
 		'lteBom=Bill of materials',
 		'lteAutoTags=Automatic tags',
+		'lteSheet=Sheet frame and title block',
 		'lteRenumberTags=Renumber tags',
 		'lteOpenFile=Open from computer',
 		'lteNewDiagram=New diagram',
@@ -269,7 +270,7 @@
 
 		this.put('extras', new Menu(mxUtils.bind(this, function (menu, parent)
 		{
-			this.addMenuItems(menu, ['lteAutoTags', 'lteRenumberTags', '-', 'copyConnect', 'collapseExpand', '-', 'editDiagram'], parent);
+			this.addMenuItems(menu, ['lteSheet', '-', 'lteAutoTags', 'lteRenumberTags', '-', 'copyConnect', 'collapseExpand', '-', 'editDiagram'], parent);
 		})));
 
 		this.put('help', new Menu(mxUtils.bind(this, function (menu, parent)
@@ -1181,6 +1182,236 @@
 		inputs.tag.select();
 	}
 
+	// ------------------------------------------------------------------ sheet frame and title block
+
+	var MM = 100 / 25.4;   // drawing units (1/100 inch, as the page formats use) per millimetre
+	var SHEETS = { A4: [210, 297], A3: [297, 420], A2: [420, 594], A1: [594, 841], A0: [841, 1189] };
+	var SHEET_FIELDS = [
+		['company', 'Company', ''], ['project', 'Project', ''], ['customer', 'Customer', ''],
+		['title', 'Drawing title', 'e.g. Control circuit, extruder'], ['drawingNo', 'Drawing number', 'e.g. LCP-EX-0101'],
+		['revision', 'Revision', 'e.g. A'], ['sheet', 'Sheet', 'e.g. 1 / 74'], ['date', 'Date', ''],
+		['drawn', 'Drawn', ''], ['checked', 'Checked', ''], ['approved', 'Approved', '']
+	];
+
+	function isSheetCell(graph, cell)
+	{
+		var model = graph.getModel();
+
+		for (var c = cell; c != null && c !== model.getRoot(); c = model.getParent(c))
+		{
+			if (model.isVertex(c) && /(^|;)lteSheet=1(;|$)/.test(model.getStyle(c) || '')) return true;
+		}
+
+		return false;
+	}
+
+	function findSheet(graph)
+	{
+		var model = graph.getModel();
+		var parent = graph.getDefaultParent();
+
+		for (var i = 0; i < model.getChildCount(parent); i++)
+		{
+			var c = model.getChildAt(parent, i);
+			if (/(^|;)lteSheet=1(;|$)/.test(model.getStyle(c) || '')) return c;
+		}
+
+		return null;
+	}
+
+	function sheetFormat(size, orientation)
+	{
+		var mm = SHEETS[size] || SHEETS.A3;
+		var w = Math.round(mm[0] * MM), h = Math.round(mm[1] * MM);
+		return (orientation === 'portrait') ? new mxRectangle(0, 0, w, h) : new mxRectangle(0, 0, h, w);
+	}
+
+	// The frame as one locked group: border, zone markers (numbers across, letters down, about 50 mm each) and the
+	// title block in the bottom right corner. Its value keeps the size and the title block fields.
+	function buildSheet(data)
+	{
+		var fmt = sheetFormat(data.size, data.orientation);
+		var W = fmt.width, H = fmt.height;
+		var M = 10 * MM, Z = 5 * MM;
+		var LINE = 'fillColor=none;strokeColor=#000000;pointerEvents=0;connectable=0;';
+		var TEXT = 'text;html=1;align=center;verticalAlign=middle;fontSize=9;pointerEvents=0;connectable=0;';
+
+		var value = mxUtils.createXmlDocument().createElement('object');
+		value.setAttribute('label', '');
+		['size', 'orientation'].concat(SHEET_FIELDS.map(function (f) { return f[0]; })).forEach(function (k)
+		{
+			value.setAttribute(k, data[k] || '');
+		});
+
+		var group = new mxCell(value, new mxGeometry(0, 0, W, H), 'group;lteSheet=1;locked=1;pointerEvents=0;connectable=0;');
+		group.vertex = true;
+		group.connectable = false;
+
+		function add(label, x, y, w, h, style)
+		{
+			var c = new mxCell(label, new mxGeometry(x, y, w, h), style);
+			c.vertex = true;
+			c.connectable = false;
+			group.insert(c);
+			return c;
+		}
+
+		function line(x1, y1, x2, y2)
+		{
+			var e = new mxCell('', new mxGeometry(0, 0, 0, 0), 'endArrow=none;html=1;strokeColor=#000000;pointerEvents=0;');
+			e.edge = true;
+			e.geometry.relative = true;
+			e.geometry.setTerminalPoint(new mxPoint(x1, y1), true);
+			e.geometry.setTerminalPoint(new mxPoint(x2, y2), false);
+			group.insert(e);
+		}
+
+		add('', M, M, W - 2 * M, H - 2 * M, LINE + 'strokeWidth=1;');
+		add('', M + Z, M + Z, W - 2 * (M + Z), H - 2 * (M + Z), LINE + 'strokeWidth=2;');
+
+		var innerW = W - 2 * (M + Z), innerH = H - 2 * (M + Z);
+		var cols = Math.max(2, Math.round(innerW / (50 * MM) / 2) * 2);
+		var rows = Math.max(2, Math.round(innerH / (50 * MM) / 2) * 2);
+		var cw = innerW / cols, rh = innerH / rows;
+
+		for (var i = 0; i < cols; i++)
+		{
+			var x = M + Z + i * cw;
+			add(String(i + 1), x, M, cw, Z, TEXT);
+			add(String(i + 1), x, H - M - Z, cw, Z, TEXT);
+			if (i > 0) { line(x, M, x, M + Z); line(x, H - M - Z, x, H - M); }
+		}
+
+		for (var j = 0; j < rows; j++)
+		{
+			var y = M + Z + j * rh;
+			var letter = String.fromCharCode(65 + j);
+			add(letter, M, y, Z, rh, TEXT);
+			add(letter, W - M - Z, y, Z, rh, TEXT);
+			if (j > 0) { line(M, y, M + Z, y); line(W - M - Z, y, W - M, y); }
+		}
+
+		// Title block, 180 × 32 mm. [field, x, y, w, h] in mm from its top left corner.
+		var TB = [
+			['company', 0, 0, 50, 32], ['project', 50, 0, 80, 8], ['customer', 50, 8, 80, 8], ['title', 50, 16, 80, 16],
+			['drawingNo', 130, 0, 50, 8], ['revision', 130, 8, 25, 8], ['sheet', 155, 8, 25, 8], ['date', 130, 16, 25, 8],
+			['drawn', 155, 16, 25, 8], ['checked', 130, 24, 25, 8], ['approved', 155, 24, 25, 8]
+		];
+		var tx = W - M - Z - 180 * MM, ty = H - M - Z - 32 * MM;
+		var names = {};
+
+		SHEET_FIELDS.forEach(function (f) { names[f[0]] = f[1]; });
+
+		TB.forEach(function (b)
+		{
+			var big = (b[0] === 'company' || b[0] === 'title' || b[0] === 'drawingNo');
+			var label = '<div style="font-size:6px;color:#4b5563;text-transform:uppercase;letter-spacing:0.3px">' + escapeHtml(names[b[0]]) +
+				'</div><div style="font-size:' + (big ? 11 : 9) + 'px;' + (big ? 'font-weight:bold;' : '') + '">' +
+				escapeHtml(data[b[0]] || '') + '</div>';
+			add(label, tx + b[1] * MM, ty + b[2] * MM, b[3] * MM, b[4] * MM,
+				'rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;align=left;verticalAlign=top;' +
+				'spacingLeft=3;spacingTop=1;overflow=hidden;connectable=0;lteTitleBlock=1;');
+		});
+
+		return { cell: group, format: fmt };
+	}
+
+	function showSheetDialog(ui)
+	{
+		var graph = ui.editor.graph;
+		var model = graph.getModel();
+		var existing = findSheet(graph);
+		var current = { size: 'A3', orientation: 'landscape', date: new Date().toISOString().substring(0, 10), sheet: '1 / 1',
+			title: (ui.lteSession && ui.lteSession.name) || '' };
+
+		if (existing != null && mxUtils.isNode(existing.value))
+		{
+			['size', 'orientation'].concat(SHEET_FIELDS.map(function (f) { return f[0]; })).forEach(function (k)
+			{
+				current[k] = existing.value.getAttribute(k) || '';
+			});
+		}
+
+		var size = el('select', { id: 'lte-s-size', className: 'lte-input' }, Object.keys(SHEETS).map(function (k)
+		{
+			return el('option', { value: k, text: k + ' (' + SHEETS[k][0] + ' × ' + SHEETS[k][1] + ' mm)' });
+		}));
+		size.value = current.size || 'A3';
+
+		var orient = el('select', { id: 'lte-s-orient', className: 'lte-input' }, [
+			el('option', { value: 'landscape', text: 'Landscape' }), el('option', { value: 'portrait', text: 'Portrait' })]);
+		orient.value = current.orientation || 'landscape';
+
+		var inputs = {};
+		var grid = el('div', { className: 'lte-form' }, [
+			el('label', { 'for': 'lte-s-size', text: 'Size' }), size,
+			el('label', { 'for': 'lte-s-orient', text: 'Orientation' }), orient
+		]);
+
+		SHEET_FIELDS.forEach(function (f)
+		{
+			var id = 'lte-s-' + f[0];
+			inputs[f[0]] = el('input', { type: 'text', id: id, className: 'lte-input', placeholder: f[2] });
+			inputs[f[0]].value = current[f[0]] || '';
+			grid.appendChild(el('label', { 'for': id, text: f[1] }));
+			grid.appendChild(inputs[f[0]]);
+		});
+
+		function apply()
+		{
+			var data = { size: size.value, orientation: orient.value };
+			SHEET_FIELDS.forEach(function (f) { data[f[0]] = inputs[f[0]].value.trim(); });
+
+			var built = buildSheet(data);
+
+			model.beginUpdate();
+			try
+			{
+				if (existing != null) model.remove(existing);
+				model.add(graph.getDefaultParent(), built.cell, 0);
+				var change = new ChangePageSetup(ui, null, null, built.format);
+				change.ignoreColor = true;
+				change.ignoreImage = true;
+				model.execute(change);
+			}
+			finally
+			{
+				model.endUpdate();
+			}
+
+			ui.hideDialog();
+			if (existing == null) graph.fit(10);
+		}
+
+		function removeFrame()
+		{
+			model.remove(existing);
+			ui.hideDialog();
+		}
+
+		var buttons = [el('button', { className: 'lte-btn', onclick: function () { ui.hideDialog(); } }, [mxResources.get('cancel')]),
+			el('button', { className: 'lte-btn lte-btn-primary', onclick: apply }, [existing != null ? mxResources.get('apply') : 'Insert'])];
+
+		if (existing != null) buttons.unshift(el('button', { className: 'lte-btn lte-btn-danger', onclick: removeFrame }, ['Remove frame']));
+
+		var container = el('div', { className: 'lte-dialog' }, [
+			el('div', { className: 'lte-dialog-head' }, [el('h2', { text: 'Sheet frame and title block' })]),
+			grid,
+			el('div', { className: 'lte-dialog-foot' }, [
+				el('div', { className: 'lte-usage', text: 'Sets the page to the same size. Double-click the title block to edit it later.' }),
+				el('div', { className: 'lte-actions' }, buttons)
+			])
+		]);
+
+		container.addEventListener('keydown', function (evt)
+		{
+			if (evt.key === 'Enter' && evt.target.nodeName === 'INPUT') { evt.preventDefault(); apply(); }
+		});
+
+		ui.showDialog(container, 460, 640, true, true);
+		inputs.project.focus();
+	}
+
 	// ------------------------------------------------------------------ automatic tags
 
 	// Contacts carry the tag of the device they belong to (the coil -K1 and its contacts are all -K1), so they never get
@@ -1817,8 +2048,29 @@
 			assignTags(graph, expandAdded(graph.getModel(), evt.getProperty('cells') || []));
 		});
 
-		// Duplicate (Ctrl+D) adds cells without that event.
 		var graph0 = ui.editor.graph;
+
+		// Sheet frame: in the Extras menu; locked, never selected; double-click the title block to edit it.
+		actions.addAction('lteSheet...', function () { showSheetDialog(ui); });
+
+		var isCellSelectable = graph0.isCellSelectable;
+		graph0.isCellSelectable = function (cell)
+		{
+			return !isSheetCell(this, cell) && isCellSelectable.apply(this, arguments);
+		};
+
+		graph0.addListener(mxEvent.DOUBLE_CLICK, function (sender, evt)
+		{
+			var cell = evt.getProperty('cell');
+
+			if (cell != null && isSheetCell(graph0, cell))
+			{
+				evt.consume();
+				showSheetDialog(ui);
+			}
+		});
+
+		// Duplicate (Ctrl+D) adds cells without that event.
 		var duplicateCells = graph0.duplicateCells;
 
 		graph0.duplicateCells = function ()

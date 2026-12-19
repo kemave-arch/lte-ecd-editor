@@ -35,6 +35,10 @@ To host it for the team, copy the folder to any static web host or internal web 
 - **Automatic tags:** a new, pasted or duplicated symbol whose tag is already used gets the next free one (-K1, -K2 …;
   terminals -X1:1, -X1:2 …). Contacts keep the tag of their device, and a copied coil takes its contacts along to the new
   tag. Extras → Renumber tags numbers everything from 1, column by column. Extras → Automatic tags turns it off.
+- **Sheet frame and title block:** Extras → Sheet frame and title block… adds an A4–A0 frame (portrait or landscape)
+  with zone markers and a title block: company, project, customer, drawing title and number, revision, sheet, date,
+  drawn, checked, approved. The page is set to the same size. The frame is locked, so Select All and Delete leave it
+  alone. Double-click the title block to edit it or remove the frame.
 - **Autosave:** every change is stored about a second later. The status in the menu bar shows "All changes saved".
 - **My diagrams** (File → Open): open, rename, duplicate, delete, search, and see each diagram's version history.
   The last 10 versions are kept, and restoring one keeps the current version.
